@@ -1,27 +1,23 @@
-from flask import Flask, Response
 import cv2
 
-app = Flask(__name__)
-cap = cv2.VideoCapture(0)
+sensor_id = 0
+dispW = 960
+dispH = 720
+flip = 0
+capW = 1280
+capH = 720
+framerate = 30
+camSet = f"nvarguscamerasrc sensor-id={sensor_id} ! \
+        video/x-raw(memory:NVMM), width={capW}, height={capH}, framerate={framerate}/1 ! \
+        nvvidconv flip-method={flip} ! \
+        video/x-raw, width={dispW}, height={dispH}, format=BGRx ! \
+        videoconvert ! video/x-raw, format=BGR ! appsink drop=1"
+cam = cv2.VideoCapture(camSet)
 
-def gen():
-    while True:
-        ret, frame = cap.read()
-
-        _, jpeg = cv2.imencode('.jpg', frame)
-
-        yield (
-            b'--frame\r\n'
-            b'Content-Type: image/jpeg\r\n\r\n'
-            + jpeg.tobytes()
-            + b'\r\n'
-        )
-
-@app.route('/')
-def video():
-    return Response(
-        gen(),
-        mimetype='multipart/x-mixed-replace; boundary=frame'
-    )
-
-app.run(host='0.0.0.0', port=5000)
+while True:
+    ret, frame = cam.read()
+    cv2.imshow('nano', frame)
+    if cv2.waitKey(1) == ord('q'):
+        break
+cam.release()
+cv2.destroyAllWindows()
