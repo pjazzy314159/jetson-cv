@@ -14,7 +14,7 @@ camSet = f"nvarguscamerasrc sensor-id={sensor_id} ! \
         videoconvert ! video/x-raw, format=BGR ! appsink drop=1"
 cam = cv2.VideoCapture(camSet)
 
-while True:
+while cv2.waitKey(1) != ord('q'):
     ret, frame = cam.read()
     cv2.imshow('nano', frame)
     cv2.moveWindow('nano', 700,0)
@@ -35,7 +35,6 @@ while True:
     
     cv2.imshow('BW2', graySmall)
     cv2.imshow('nanoCam2',frameSmall)
-    if cv2.waitKey(1) == ord('q'):
-        break
+    
 cam.release()
 cv2.destroyAllWindows()
