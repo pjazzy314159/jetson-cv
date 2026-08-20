@@ -1,0 +1,8 @@
+future==1.0.0
+numpy==1.24.4
+pillow==10.4.0
+setuptools==59.8.0
+torch @ file:///home/pjazzy/Downloads/torch-1.7.0a0-cp38-cp38-linux_aarch64.whl
+torchvision @ file:///home/pjazzy/Projects/thesis/torchvision-src/dist/torchvision-0.8.0a0+45f960c-cp38-cp38-linux_aarch64.whl
+typing-extensions==4.13.2
+wheel==0.45.1
