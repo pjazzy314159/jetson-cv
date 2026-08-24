@@ -1,2 +1,63 @@
 *.ipynb
 .*
+# =========================
+# Python virtual environment
+# =========================
+.venv/
+.venv-yolo/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# =========================
+# OpenCV source/build artifacts
+# =========================
+opencv-4.5.5-src/build/
+opencv_contrib-4.5.5-src/build/
+
+# OpenCV archives
+opencv-*.tar.gz
+
+# CMake build files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+
+# Temporary / backup files
+*.bak
+*.debug-backup
+*.tmp
+
+# Compiled artifacts
+*.so
+*.o
+*.a
+
+# =========================
+# Python tooling
+# =========================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# =========================
+# Jupyter
+# =========================
+.ipynb_checkpoints/
+
+# =========================
+# IDE / OS
+# =========================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# =========================
+# Third-party source trees
+# =========================
+opencv-4.5.5-src/
+opencv_contrib-4.5.5-src/
+torchvision-src/
