@@ -1,5 +1,11 @@
 *.ipynb
 .*
+
+# =========================
+# Dataset
+# =========================
+pytorch/data
+
 # =========================
 # Python virtual environment
 # =========================
@@ -61,3 +67,9 @@ Thumbs.db
 opencv-4.5.5-src/
 opencv_contrib-4.5.5-src/
 torchvision-src/
+
+
+# =========================
+# Local Docs
+# =========================
+/document_for_course
