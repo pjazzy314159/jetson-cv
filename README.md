@@ -1,617 +1,1138 @@
-# From Computer Vision to AI Systems Engineering
-## Personal Direction, Thesis Focus, CUDA/GPU Optimization, and Future Hackathon Ideas
+# Thesis — Resource-Constrained Edge AI for Parking Lot Management
+
+> **Working title:** *Resource-Constrained Edge AI for Real-Time Parking Lot Management on NVIDIA Jetson Nano*
+
+A thesis project focused on deploying a **modern, temporally aware computer-vision pipeline** for parking management on severely resource-constrained edge hardware.
+
+The project is deliberately framed as an **application + edge-AI research problem**, rather than a generic *Jetson + camera* deployment exercise.
 
 ---
 
-# 1. Current Situation
+## 1. Thesis at a Glance
 
-Right now, the strongest and most realistic direction is:
+### Problem
+
+A conventional vision system can detect a vehicle in a frame. A practical parking-management system needs to maintain information such as:
+
+- Which parking slot is occupied?
+- Which vehicle is occupying it?
+- When did the vehicle arrive?
+- How long has it been parked?
+- When did it leave?
+- Is the current behaviour abnormal?
+
+The thesis therefore investigates:
+
+> **Can a resource-constrained edge-AI system provide reliable, temporally aware parking-management functionality while operating on an NVIDIA Jetson Nano?**
+
+### Target Platform
+
+| Component | Target |
+|---|---|
+| Edge device | NVIDIA Jetson Nano A02 |
+| Memory | 4 GB RAM |
+| Camera | Single CSI camera |
+| Main detector | YOLOv5n |
+| Possible comparison | YOLOv8n |
+| Tracking | Lightweight multi-object tracking |
+| Primary benchmark | MetaPKLot |
+| Fallback dataset | UFPR-ALPR |
+| Optional host AI | LLM / multi-agent reasoning |
+
+---
+
+# 2. Why This Is More Than "Jetson + Camera"
+
+The thesis is not intended to answer:
+
+> *"Can YOLO run on a Jetson Nano?"*
+
+That question is already well established.
+
+Instead, the research focuses on the interaction between:
+
+**Modern AI pipeline + parking-management problem + severe edge-computing constraints.**
+
+The contribution is therefore evaluated at the **application level**, combining:
+
+- detection accuracy;
+- tracking reliability;
+- parking occupancy;
+- temporal vehicle state;
+- dwell-time estimation;
+- event detection;
+- FPS;
+- end-to-end latency;
+- memory;
+- CPU/GPU utilization;
+- power/energy where measurable.
+
+The key question becomes:
+
+> **How far can a complete modern AI parking-management pipeline be pushed on severely constrained edge hardware, and what accuracy–performance–resource trade-offs emerge?**
+
+---
+
+# 3. Research Foundation — MetaPKLot
+
+A major update to the thesis direction is the discovery of:
+
+**MetaPKLot — New Challenges and Protocols for Vision-Based Parking Lot Management**
+
+Published in *Neural Computing and Applications* on **29 August 2026**.
+
+### Paper
+
+https://link.springer.com/article/10.1007/s00521-026-12398-0
+
+### Official repositories
+
+- Dataset: https://github.com/DSBD-Research/MetaPKLot-Dataset
+- Challenges / baselines: https://github.com/DSBD-Research/MetaPKLot-Challenges
+
+MetaPKLot is particularly relevant because it defines a standardized benchmark specifically for **vision-based parking-lot management**, rather than treating parking as merely another vehicle-detection problem.
+
+## Three benchmark challenges
+
+### 1. Parking Spot Occupancy Recognition
+
+Determine whether a parking space is:
 
 ```text
-Computer Vision
-    +
-Edge AI
-    +
-Jetson / Embedded AI
-    +
-Inference Optimization
-    +
-AI Systems Engineering
+OCCUPIED
+   or
+AVAILABLE
 ```
 
-This is already a very valuable intersection.
+This directly addresses real-time parking-availability monitoring.
 
-You are not just "doing AI models".
-You are moving toward:
+### 2. Parking Dwell Time Estimation
 
-* deploying AI systems,
-* optimizing them,
-* making them run on constrained hardware,
-* building reliable inference pipelines,
-* and orchestrating AI workflows.
-
-That is much closer to real industry work than simply training another model.
-
----
-
-# 2. Jetson Orin Nano Super vs Orin NX
-
-## Orin Nano Super
-
-Strengths:
-
-* Extremely good value
-* Enough for:
-
-  * YOLO
-  * TensorRT
-  * DeepStream
-  * robotics
-  * local VLM/LLM experimentation
-* Lower power consumption
-* Easier thermal management
-* Great for:
-
-  * thesis
-  * MVPs
-  * embedded AI learning
-  * inference experimentation
-
-Feels like:
+Estimate how long a vehicle remains parked.
 
 ```text
-"Raspberry Pi for serious AI"
-```
-
----
-
-## Orin NX
-
-Strengths:
-
-* Better sustained workload
-* Better thermal headroom
-* More suitable for:
-
-  * multi-camera systems
-  * multiple concurrent models
-  * production edge AI
-  * long-running inference pipelines
-  * local GenAI workloads
-
-Feels like:
-
-```text
-"Mini industrial AI computer"
-```
-
----
-
-# 3. Why CUDA and GPU Optimization Matter
-
-Initially, GPU optimization sounded vague.
-
-The important realization:
-
-```text
-CUDA/GPU optimization is NOT about modifying hardware.
-It is about optimizing how software uses hardware.
-```
-
-Same GPU:
-
-* different runtime
-* different precision
-* different memory scheduling
-* different kernels
-
-=> can result in:
-
-* 2x
-* 5x
-* even 10x performance differences.
-
----
-
-# 4. What GPU Optimization Actually Means
-
-GPU optimization is usually about:
-
-| Area                 | Meaning                          |
-| -------------------- | -------------------------------- |
-| Compute optimization | Using GPU cores more efficiently |
-| Memory optimization  | Reducing VRAM bottlenecks        |
-| Parallelism          | Running more work simultaneously |
-| Data movement        | Reducing CPU↔GPU copying         |
-
----
-
-## Examples
-
-### Batch processing
-
-Bad:
-
-```python
-for img in images:
-    model(img)
-```
-
-Better:
-
-```python
-model(batch_of_images)
-```
-
-This alone is GPU optimization.
-
----
-
-## Quantization
-
-Converting:
-
-* FP32 → FP16
-* FP16 → INT8
-
-Benefits:
-
-* lower VRAM usage
-* higher throughput
-* lower bandwidth pressure
-
----
-
-## TensorRT
-
-TensorRT performs:
-
-* kernel fusion
-* graph optimization
-* memory optimization
-* tensor scheduling
-
-Result:
-
-* same model
-* much faster inference
-
----
-
-# 5. Relation Between GPU Optimization and Generative AI
-
-Generative AI heavily depends on GPU optimization.
-
-Modern systems like:
-
-* ChatGPT
-* Stable Diffusion
-* local LLM inference
-* VLMs
-* video generation
-
-all rely on:
-
-* CUDA
-* memory optimization
-* inference optimization
-* efficient scheduling
-
-The bottleneck is often:
-
-```text
-memory bandwidth
-NOT raw compute
-```
-
----
-
-# 6. Important Realization About LLMs and Agents
-
-A major realization:
-
-```text
-LLM agents are mostly orchestration systems.
-```
-
-Most agent systems are fundamentally:
-
-* task decomposition
-* planning
-* retry loops
-* routing
-* tool usage
-
-The "magic" is usually orchestration quality.
-
----
-
-# 7. Thesis Direction
-
-Current best direction:
-
-```text
-Focus on Computer Vision FIRST.
-```
-
-This is important.
-
----
-
-## Why?
-
-Because:
-
-* CV gives real sensor data
-* CV gives measurable inference pipelines
-* CV naturally leads into edge AI
-* CV integrates extremely well with Jetson
-* CV creates real deployment problems
-
-This becomes the foundation for:
-
-* inference engineering
-* GPU optimization
-* edge deployment
-* AI systems work
-
----
-
-# 8. Recommended Thesis Direction
-
-The thesis does NOT need a huge LLM system.
-
-A small LLM component is enough.
-
-The important part:
-
-```text
-YOLO + inference pipeline + deployment/system integration
-```
-
----
-
-## Recommended Pattern
-
-```text
-Camera
+Vehicle #17
     ↓
-YOLO detection
+Parking Slot #42
     ↓
-Event extraction
+Parking started: 14:32
     ↓
-Small LLM reasoning/action
+Parking ended: 16:47
     ↓
-System response
+Dwell time: 2 h 15 min
+```
+
+This enables applications such as:
+
+- overstay detection;
+- prohibited parking detection;
+- abandoned/stationary vehicle detection;
+- parking management;
+- congestion analysis.
+
+### 3. Parking Spot Extraction
+
+Automatically identify or delineate parking spaces from the scene instead of relying entirely on manually predefined parking-slot locations.
+
+This is important for deployment to previously unseen parking environments.
+
+---
+
+# 4. Why MetaPKLot Strengthens the Thesis
+
+MetaPKLot provides more than a collection of parking images.
+
+It introduces:
+
+- standardized parking-management tasks;
+- vehicle instance annotations;
+- persistent vehicle IDs;
+- timestamps;
+- parking-space geometry;
+- occupancy labels;
+- cross-dataset evaluation.
+
+The dataset extends existing parking datasets including **PKLot, CNRPark-EXT and PLds**, adding approximately:
+
+- **1.366 million new annotations**
+- **900,000 revised annotations**
+
+It also introduces a **leave-one-dataset-out evaluation protocol**.
+
+For example:
+
+```text
+PKLot + CNRPark-EXT
+          │
+          ▼
+       Training
+          │
+          ▼
+        PLds
+          │
+          ▼
+        Testing
+```
+
+The test environment is therefore unseen during training.
+
+This allows the thesis to investigate a more meaningful question:
+
+> **Can an edge-AI parking-management system generalize to a previously unseen parking environment?**
+
+That is substantially more useful than randomly splitting frames from the same parking environment.
+
+---
+
+# 5. Dataset Strategy
+
+## Primary — MetaPKLot
+
+MetaPKLot is the preferred benchmark because its three challenges directly correspond to the intended thesis functionality.
+
+However, access and licensing conditions must be confirmed before formally locking the dataset into the final thesis proposal.
+
+The MetaPKLot paper states that **PLds images need to be requested from the original dataset authors**.
+
+### Access plan
+
+```text
+Contact MetaPKLot authors / dataset owners
+                  │
+                  ▼
+       Confirm academic access
+                  │
+        ┌─────────┴─────────┐
+        ▼                   ▼
+     Approved          Not available
+        │                   │
+        ▼                   ▼
+   MetaPKLot          Fallback dataset
 ```
 
 ---
 
-## Example
+## Fallback — UFPR-ALPR
 
-YOLO:
+Dataset:
+
+https://web.inf.ufpr.br/vri/databases/ufpr-alpr/
+
+License:
+
+https://web.inf.ufpr.br/vri/databases/ufpr-alpr/license-agreement/
+
+UFPR-ALPR is useful for vehicle-perception experiments, but it is **not a complete replacement for MetaPKLot**.
+
+It does not provide the same standardized benchmark for:
+
+- parking occupancy;
+- parking dwell time;
+- parking-space extraction.
+
+Therefore:
+
+> **UFPR-ALPR = fallback perception dataset, not a replacement for the complete parking-management benchmark.**
+
+---
+
+# 6. Proposed System Architecture
 
 ```text
-Detects:
-- person
-- helmet
-- forklift
-- restricted zone
+                         PARKING SCENE
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │  CSI Camera     │
+                     └────────┬────────┘
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │ Vehicle         │
+                     │ Detection       │
+                     │ YOLOv5n         │
+                     └────────┬────────┘
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │ Multi-Object    │
+                     │ Tracking        │
+                     └────────┬────────┘
+                              │
+                              ▼
+                   ┌─────────────────────┐
+                   │ Parking-Space       │
+                   │ Association         │
+                   └──────────┬──────────┘
+                              │
+                 ┌────────────┴────────────┐
+                 ▼                         ▼
+        ┌─────────────────┐       ┌─────────────────┐
+        │ Occupancy       │       │ Vehicle State   │
+        │ Recognition     │       │ & Identity      │
+        └────────┬────────┘       └────────┬────────┘
+                 │                         │
+                 │                         ▼
+                 │                  ┌─────────────────┐
+                 │                  │ Dwell-Time      │
+                 │                  │ Estimation      │
+                 │                  └────────┬────────┘
+                 │                           │
+                 └────────────┬──────────────┘
+                              ▼
+                     ┌─────────────────┐
+                     │ Event Detection │
+                     └────────┬────────┘
+                              │
+                    ┌─────────┴─────────┐
+                    ▼                   ▼
+                 Normal              Anomaly
 ```
 
-LLM:
+---
+
+# 7. Component 1 — Vehicle Detection
+
+## Main Candidate: YOLOv5n
+
+**YOLOv5n** is currently the primary model candidate because the target is a severely constrained Jetson Nano.
+
+The selection is based on the hardware constraint rather than simply choosing the newest YOLO version.
+
+Advantages of using a lightweight detector:
+
+- lower memory consumption;
+- lower computational cost;
+- better suitability for edge deployment;
+- higher probability of maintaining real-time performance;
+- leaves computational headroom for tracking and temporal processing.
+
+## Optional Comparison: YOLOv8n
+
+YOLOv8n may be evaluated as a secondary model if deployment remains practical.
+
+The thesis will **not assume in advance** that YOLOv8n is better.
+
+Instead, the comparison should be empirical:
 
 ```text
-Generates:
-- alerts
-- summaries
-- human-readable reasoning
-- recommended actions
+Accuracy
+    ×
+Latency
+    ×
+FPS
+    ×
+Memory
+    ×
+Power
+    ×
+Parking performance
 ```
 
-This is enough.
-
-You do NOT need:
-
-* giant agents
-* autonomous AGI systems
-* massive RAG pipelines
-
 ---
 
-# 9. Practical Industry Perspective
+# 8. Model Deployment Pipeline
 
-The valuable skill is NOT:
+The intended deployment path is:
 
 ```text
-"building another chatbot"
+YOLOv5n
+   │
+   ▼
+ONNX
+   │
+   ▼
+TensorRT
+   │
+   ▼
+NVIDIA Jetson Nano
 ```
 
-The valuable skill is:
+The important benchmark is therefore the **deployed edge system**, not only model inference on a desktop GPU.
+
+---
+
+# 9. Precision and Model Optimization
+
+FP32 and FP16 can be evaluated where supported by the Jetson Nano software/hardware stack.
+
+INT8 should **not be treated as a mandatory experiment**.
+
+The Jetson Nano uses a Maxwell-generation GPU, and its TensorRT capabilities differ from newer Jetson platforms such as Orin.
+
+Therefore the thesis should not assume that:
 
 ```text
-making AI systems run reliably in production.
+FP32
+FP16
+INT8
 ```
 
-That includes:
+are equally available as GPU inference modes on Nano.
 
-* inference
-* optimization
-* deployment
-* orchestration
-* hardware awareness
-* runtime selection
-* benchmarking
+More importantly, the research question is not:
+
+> "Is FP16 faster than FP32?"
+
+The useful question is:
+
+> **Which supported deployment configuration provides the best application-level trade-off for parking management on Jetson Nano?**
 
 ---
 
-# 10. Future Direction After Thesis
+# 10. Component 2 — Multi-Object Tracking
 
-After the thesis, the natural progression becomes:
+Object detection provides frame-level detections.
+
+Tracking converts these detections into persistent identities.
 
 ```text
-Computer Vision
-    →
-Edge AI
-    →
-Inference Engineering
-    →
-GPU Optimization
-    →
-AI Systems Engineering
+Frame 001 → Car → ID 17
+Frame 002 → Car → ID 17
+Frame 003 → Car → ID 17
+...
+Frame 500 → Car → ID 17
 ```
 
-This is a strong and coherent path.
+A lightweight tracker such as **ByteTrack** is a candidate.
+
+Final tracker selection should consider:
+
+- Jetson compatibility;
+- computational cost;
+- tracking stability;
+- identity consistency.
+
+### Potential metrics
+
+- IDF1;
+- ID switches;
+- HOTA;
+- MOTA where appropriate.
 
 ---
 
-# 11. Hackathon Idea Evolution
+# 11. Component 3 — Parking-Space Association
 
-Original thought:
+The system associates each tracked vehicle with a parking space.
 
 ```text
-AI agent that rewrites/optimizes CUDA code
+Vehicle #17
+     │
+     ▼
+Parking Slot #42
 ```
 
-Problem:
+A basic state representation:
 
-* too difficult
-* hard to validate
-* difficult benchmarking
-* unrealistic for hackathon scope
-
----
-
-# 12. Better Hackathon Direction
-
-A much stronger idea:
-
-# "AI Optimizing AI Deployment"
-
----
-
-## Core Idea
-
-Input:
-
-* AI model
-* target hardware
-* latency/FPS constraints
-
-Output:
-
-* optimized deployment pipeline
-* benchmark results
-* deployment recommendations
-
----
-
-# 13. Edge AI Deployment Optimizer
-
-Target:
-
-* low-cost devices
-* constrained edge systems
-
-Examples:
-
-* Jetson Nano
-* Raspberry Pi 3/4/5
-* Orin Nano
-* low-power edge hardware
-
----
-
-# 14. Why This Idea Is Good
-
-## Clear problem
-
-Edge devices struggle with:
-
-* RAM limits
-* low compute
-* thermal limits
-* low bandwidth
-
----
-
-## Measurable results
-
-Can benchmark:
-
-* FPS
-* latency
-* memory usage
-* load time
-* power usage
-
----
-
-## Strong demo potential
-
-Before:
-
-```text
-Raw PyTorch model:
-5 FPS
+```json
+{
+  "slot_id": 42,
+  "vehicle_id": 17,
+  "occupied": true
+}
 ```
 
-After optimization:
+This converts object-level perception into a parking-management state.
+
+---
+
+# 12. Component 4 — Temporal Vehicle State
+
+The system maintains a persistent state for each relevant vehicle.
 
 ```text
-TensorRT + FP16:
-22 FPS
+VehicleState {
+    vehicle_id
+    slot_id
+    entry_time
+    parking_start
+    leaving_time
+    dwell_time
+    state
+}
 ```
 
-This is visually convincing.
-
----
-
-# 15. Why Existing Open Source Projects Do NOT Fully Solve This
-
-Many tools exist:
-
-* TensorRT
-* vLLM
-* OpenVINO
-* DeepSpeed
-* TensorRT-LLM
-
-But they are:
+Example:
 
 ```text
-optimization frameworks
-NOT intelligent orchestration systems
+Vehicle #17
+Slot #42
+
+Entered:        14:28
+Parking start:  14:32
+Leaving:        16:47
+Dwell time:     2 h 15 min
+
+State: LEFT
 ```
 
-There is still room for:
+This is a key transition from:
 
-* hardware-aware optimization agents
-* edge deployment planners
-* automated benchmark/retry loops
-* Jetson-focused optimization systems
+> **frame-level computer vision**
 
----
+to:
 
-# 16. Multi-Agent Architecture Idea
-
-Best realistic architecture:
-
-| Agent           | Responsibility                                |
-| --------------- | --------------------------------------------- |
-| Analyzer        | Inspect model and hardware                    |
-| Planner         | Decide optimization strategy                  |
-| Optimizer       | Convert/quantize/runtime optimization         |
-| Benchmark Agent | Measure performance                           |
-| Validator/Judge | Compare results and select best configuration |
+> **temporal parking intelligence.**
 
 ---
 
-# 17. Skills Needed for the Future
+# 13. Component 5 — Parking Dwell Time
 
-## Immediate Focus
-
-### Computer Vision
-
-* YOLO
-* DeepStream
-* TensorRT
-* inference pipelines
-* Jetson deployment
-
----
-
-## Next Stage
-
-### GPU Optimization
-
-* FP16 / INT8
-* batching
-* profiling
-* memory bottlenecks
-* TensorRT
-* ONNX Runtime
-
----
-
-## Later Stage
-
-### AI Systems Engineering
-
-* orchestration
-* inference serving
-* distributed systems
-* runtime optimization
-* deployment automation
-* benchmarking infrastructure
-
----
-
-# 18. Final Direction Summary
-
-Current best strategy:
-
-## Step 1 — Thesis
-
-Focus heavily on:
-
-* Computer Vision
-* inference
-* deployment
-* Jetson
-* TensorRT
-
-Use LLMs only as a lightweight reasoning/orchestration layer.
-
----
-
-## Step 2 — Learn Systems Side
-
-Gradually learn:
-
-* CUDA concepts
-* GPU optimization
-* profiling
-* runtime optimization
-
----
-
-## Step 3 — Move Toward AI Systems Engineering
-
-Long-term direction:
+Dwell time is one of the central research components.
 
 ```text
-AI systems
+Dwell time =
+Leaving time − Parking start time
+```
+
+### Evaluation
+
+Potential metrics:
+
+- dwell-time MAE;
+- parking-start error;
+- parking-leave error;
+- temporal identity consistency;
+- overstay-event accuracy.
+
+Example:
+
+```text
+Ground truth:  2 h 15 min
+System:        2 h 18 min
+Error:         3 min
+```
+
+---
+
+# 14. Component 6 — Event Detection
+
+Temporal vehicle states can be converted into structured parking events.
+
+## Normal events
+
+```text
+VEHICLE_ENTERED
+PARKING_STARTED
+PARKING_ENDED
+VEHICLE_LEFT
+```
+
+## Potential anomalies
+
+```text
+OVERSTAY
+RESTRICTED_PARKING
+ABANDONED_VEHICLE
+UNUSUAL_STOP
+```
+
+The event engine should initially be deterministic so that its behaviour can be objectively evaluated.
+
+---
+
+# 15. Optional Host-Side AI / LLM Layer
+
+An LLM or multi-agent architecture is **not required for the core thesis**.
+
+If the core pipeline is completed early, a host-side reasoning layer can be added.
+
+```text
+             JETSON NANO
+                  │
+                  │ Structured events
+                  ▼
+               HOST PC
+                  │
+                  ▼
+             LLM / Agents
+                  │
+          ┌───────┼────────┐
+          ▼       ▼        ▼
+       Reasoning Monitoring Alert
+```
+
+Example Jetson output:
+
+```json
+{
+  "vehicle_id": 17,
+  "slot_id": 42,
+  "event": "OVERSTAY",
+  "dwell_time_minutes": 142
+}
+```
+
+The host-side system could then transform this into a human-readable interpretation or alert.
+
+The important architectural principle is:
+
+> **Raw vision inference remains on the edge; higher-level reasoning can be offloaded to a more capable host.**
+
+This creates a clear edge-vs-host AI boundary without making the LLM a dependency of the core thesis.
+
+---
+
+# 16. Benchmark Framework
+
+The benchmark should evaluate the **parking-management application as a whole**, rather than treating FP32/FP16/INT8 as an isolated experiment.
+
+## 16.1 Detection
+
+| Metric | Purpose |
+|---|---|
+| Precision | False-positive behaviour |
+| Recall | Missed vehicles |
+| mAP50 | Detection quality |
+| mAP50-95 | Stricter detection quality |
+
+---
+
+## 16.2 Tracking
+
+| Metric | Purpose |
+|---|---|
+| IDF1 | Identity consistency |
+| ID switches | Tracking failures |
+| HOTA | Detection + association quality |
+| MOTA | Overall tracking performance |
+
+Only metrics applicable to the selected benchmark/protocol will be used.
+
+---
+
+## 16.3 Parking
+
+| Metric | Purpose |
+|---|---|
+| Occupancy accuracy | Correct occupied/free classification |
+| Occupied precision | False occupied decisions |
+| Occupied recall | Missed occupied slots |
+| Slot association accuracy | Correct vehicle-to-slot mapping |
+
+---
+
+## 16.4 Temporal
+
+| Metric | Purpose |
+|---|---|
+| Dwell-time MAE | Time-estimation error |
+| Parking-start error | Temporal start accuracy |
+| Parking-leave error | Temporal exit accuracy |
+| Identity consistency | Persistent vehicle tracking |
+| Overstay accuracy | Event-level performance |
+
+---
+
+## 16.5 Edge System
+
+| Metric | Purpose |
+|---|---|
+| FPS | Real-time throughput |
+| End-to-end latency | Practical responsiveness |
+| CPU utilization | Host-load measurement |
+| GPU utilization | Accelerator utilization |
+| RAM usage | Memory constraint |
+| Power | Energy efficiency |
+| Energy/frame | Computational efficiency |
+
+---
+
+# 17. The Main Trade-off
+
+The thesis should ultimately produce an application-level trade-off rather than a single "fastest model" result.
+
+```text
+                 ACCURACY
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Detection   │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Tracking    │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Occupancy   │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Dwell Time  │
+             └──────┬──────┘
+                    │
+                    ▼
+          ┌─────────────────────┐
+          │ Edge Constraints    │
+          │                     │
+          │ FPS                 │
+          │ Latency             │
+          │ Memory              │
+          │ Power               │
+          └─────────────────────┘
+```
+
+The goal is to identify:
+
+> **The most suitable accuracy–performance–resource configuration for practical parking management on Jetson Nano.**
+
+---
+
+# 18. Real-Time Evaluation Strategy
+
+MetaPKLot provides the reproducible benchmark.
+
+However, MetaPKLot should not be interpreted as a conventional high-FPS video stream. The paper's dwell-time protocol uses at most one processed image per second, and some underlying datasets have larger observation intervals.
+
+Therefore, the thesis separates evaluation into two complementary layers.
+
+## A. Dataset Evaluation
+
+Used for:
+
+- parking occupancy;
+- dwell-time estimation;
+- parking-space extraction;
+- vehicle identity;
+- cross-dataset generalization.
+
+## B. Real-Time Prototype
+
+A single CSI camera connected to the Jetson Nano is used for:
+
+- camera capture;
+- real-time detection;
+- tracking;
+- end-to-end latency;
+- FPS;
+- temporal state updates;
+- CPU/GPU/RAM measurement.
+
+This means the thesis does **not** depend on obtaining a commercial parking-garage installation.
+
+---
+
+# 19. Camera Setup
+
+A single fixed CSI camera is sufficient for the core prototype.
+
+The camera setup should consider:
+
+- field of view;
+- camera angle;
+- parking-space visibility;
+- perspective;
+- occlusion;
+- lighting;
+- weather;
+- vehicle overlap;
+- camera height;
+- distance to parking spaces.
+
+The system-design relationship is:
+
+```text
+Camera placement
+       ↓
+Image quality
+       ↓
+Detection
+       ↓
+Tracking
+       ↓
+Parking association
+       ↓
+Dwell-time estimation
+```
+
+Camera placement therefore becomes part of the engineering analysis rather than an ignored implementation detail.
+
+---
+
+# 20. Multi-Camera Deployment
+
+A commercial parking facility may use multiple cameras.
+
+However, physical multi-camera deployment is **outside the core thesis scope**.
+
+Reasons:
+
+- Jetson Nano has limited camera interfaces;
+- additional hardware increases implementation complexity;
+- camera synchronization introduces another problem;
+- multi-camera calibration would significantly expand the scope;
+- the core research questions can be addressed with one camera plus cross-environment dataset evaluation.
+
+Multi-camera deployment can be discussed as a production/future-work architecture.
+
+---
+
+# 21. Cross-Dataset Generalization
+
+A major experiment is evaluating the system on an unseen parking environment.
+
+Example:
+
+```text
+Training:
+PKLot + CNRPark-EXT
+
+        ↓
+
+Testing:
+PLds
+```
+
+Then rotate the datasets:
+
+```text
+Training:
+PKLot + PLds
+
+        ↓
+
+Testing:
+CNRPark-EXT
+```
+
+This evaluates whether the learned parking-management representation is robust to changes in:
+
+- camera;
+- parking layout;
+- environment;
+- lighting;
+- vehicle appearance.
+
+---
+
+# 22. Optional Advanced Experiment — Adaptive Inference
+
+If the core pipeline is completed early, an additional edge-optimization experiment can be introduced.
+
+Instead of processing every frame at a fixed rate:
+
+```text
+Low activity
+    ↓
+Lower inference rate
+```
+
+while:
+
+```text
+Vehicle / event activity
+    ↓
+Higher inference rate
+```
+
+Example:
+
+```text
+No activity
+    → 5 FPS
+
+Vehicle entering
+    → 15 FPS
+
+Multiple vehicles / event
+    → Higher rate
+```
+
+Compare:
+
+```text
+Fixed-rate inference
+        VS
+Adaptive inference
+```
+
+using:
+
+- power;
+- energy;
+- FPS;
+- missed events;
+- occupancy accuracy;
+- dwell-time accuracy.
+
+This remains optional and should not be required for the thesis to be complete.
+
+---
+
+# 23. Research Questions
+
+### RQ1 — Detection and Resource Trade-off
+
+> **Which lightweight object-detection configuration provides a suitable accuracy–latency–resource trade-off for vehicle perception on Jetson Nano?**
+
+### RQ2 — Parking Occupancy
+
+> **How reliably can vehicle perception and parking-space information be converted into parking occupancy states on a constrained edge device?**
+
+### RQ3 — Temporal Parking Intelligence
+
+> **How accurately can the system maintain vehicle identity and estimate parking dwell time over time?**
+
+### RQ4 — Generalization
+
+> **How well does the system generalize to previously unseen parking environments?**
+
+### RQ5 — Edge Limitations
+
+> **What are the practical computational limitations of Jetson Nano for this parking-management workload?**
+
+### Optional RQ6 — Efficient Inference
+
+> **Can adaptive inference reduce computational cost while maintaining acceptable parking-management accuracy?**
+
+---
+
+# 24. Expected Contribution
+
+The thesis is expected to contribute:
+
+### 1. A Complete Edge-AI Parking Pipeline
+
+```text
+Detection
+    ↓
+Tracking
+    ↓
+Occupancy
+    ↓
+Dwell Time
+    ↓
+Events
+```
+
+rather than only demonstrating object detection.
+
+### 2. Hardware-Aware Evaluation
+
+The complete application is evaluated using:
+
+```text
+Accuracy
 +
-edge deployment
+Temporal reliability
 +
-inference optimization
+Latency
 +
-GPU-aware orchestration
+FPS
++
+Memory
++
+Power
 ```
 
-This is:
+on a constrained Jetson Nano.
 
-* practical
-* industry-relevant
-* difficult to replace
-* technically deep
-* aligned with modern AI infrastructure trends
+### 3. Temporal Parking Intelligence
+
+The system maintains vehicle identity and state over time, enabling dwell-time estimation and event generation.
+
+### 4. Cross-Environment Evaluation
+
+MetaPKLot provides a standardized unseen-environment evaluation protocol.
+
+### 5. Optional Efficient Inference
+
+Adaptive/event-driven inference can investigate whether computational resources can be reduced without unacceptable degradation in parking-management performance.
 
 ---
 
-# Final Key Realization
+# 25. Scope Boundaries
 
-The most valuable direction is probably NOT:
+The following are deliberately **outside the core thesis**:
+
+- collision prediction;
+- autonomous driving;
+- LiDAR;
+- drone integration;
+- physical multi-camera deployment;
+- mandatory INT8 benchmarking;
+- dependence on commercial parking-garage access;
+- mandatory LLM/agent integration.
+
+These can be discussed as future work or optional extensions.
+
+---
+
+# 26. Minimum Viable Thesis
+
+The thesis should remain complete even without the optional components.
 
 ```text
-training giant models
+                 MetaPKLot
+                     │
+                     ▼
+              Parking Dataset
+                     │
+                     ▼
+                 YOLOv5n
+                     │
+                     ▼
+             Multi-Object Tracking
+                     │
+                     ▼
+            Parking-Space Association
+                     │
+                     ▼
+                 Occupancy
+                     │
+                     ▼
+             Temporal Vehicle State
+                     │
+                     ▼
+             Dwell-Time Estimation
+                     │
+                     ▼
+                Event Layer
+                     │
+                     ▼
+              Jetson Nano
+                     │
+                     ▼
+       Accuracy / FPS / Latency /
+       Memory / Power Evaluation
 ```
 
-but instead:
+The optional layers are:
 
 ```text
-making AI systems efficient,
-deployable,
-and reliable on real hardware.
+YOLOv8n comparison
+        +
+Adaptive inference
+        +
+Host-side LLM / Agents
 ```
+
+This keeps the project ambitious without making the thesis dependent on high-risk extensions.
+
+---
+
+# 27. Core Thesis Statement
+
+The overall thesis can be summarized as:
+
+> **This thesis investigates whether a modern, temporally aware AI pipeline can provide reliable parking-lot management functionality on severely resource-constrained edge hardware, using the NVIDIA Jetson Nano as the target platform.**
+
+The central distinction is:
+
+```text
+Generic project:
+Jetson + Camera + YOLO
+```
+
+versus:
+
+```text
+This thesis:
+Parking-management problem
+        +
+Modern AI perception
+        +
+Persistent tracking
+        +
+Temporal reasoning
+        +
+Edge deployment
+        +
+Cross-environment evaluation
+        +
+Hardware/resource analysis
+```
+
+---
+
+# 28. Immediate Next Steps
+
+1. Contact the MetaPKLot authors / original dataset owners.
+2. Confirm academic access and PLds availability.
+3. Inspect MetaPKLot annotations and challenge protocols.
+4. Map the three MetaPKLot challenges to the proposed pipeline.
+5. Prepare the updated background study.
+6. Establish the YOLOv5n baseline.
+7. Verify YOLOv5n → ONNX → TensorRT deployment on Jetson Nano.
+8. Integrate lightweight multi-object tracking.
+9. Implement parking-space association.
+10. Implement persistent vehicle state.
+11. Implement dwell-time estimation.
+12. Define the final benchmark protocol.
+13. Evaluate on the available MetaPKLot benchmark.
+14. Perform real-time CSI-camera testing.
+15. Measure FPS, latency, memory and hardware utilization.
+16. Measure power/energy if suitable equipment is available.
+17. Evaluate cross-dataset generalization.
+18. Add optional adaptive inference or host-side AI reasoning only if sufficient time remains.
+
+---
+
+# 29. References
+
+## MetaPKLot
+
+**MetaPKLot — New Challenges and Protocols for Vision-Based Parking Lot Management**
+
+*Neural Computing and Applications*, 2026.
+
+Paper:
+
+https://link.springer.com/article/10.1007/s00521-026-12398-0
+
+Dataset:
+
+https://github.com/DSBD-Research/MetaPKLot-Dataset
+
+Challenges / Baselines:
+
+https://github.com/DSBD-Research/MetaPKLot-Challenges
+
+---
+
+## UFPR-ALPR
+
+Dataset:
+
+https://web.inf.ufpr.br/vri/databases/ufpr-alpr/
+
+License:
+
+https://web.inf.ufpr.br/vri/databases/ufpr-alpr/license-agreement/
+
+---
+
+# 30. Project Status
+
+| Item | Current Decision |
+|---|---|
+| Thesis direction | Parking Lot Management |
+| Target hardware | NVIDIA Jetson Nano B01 / A02 |
+| RAM | 4 GB |
+| Camera | Single CSI camera |
+| Primary detector | YOLOv5n |
+| Secondary detector | YOLOv8n (optional) |
+| Tracking | Lightweight MOT / ByteTrack candidate |
+| Primary benchmark | MetaPKLot |
+| Dataset status | Access/permission to be confirmed |
+| Fallback | UFPR-ALPR for perception |
+| Parking occupancy | Core |
+| Dwell-time estimation | Core |
+| Parking-space extraction | Core / benchmark-aligned |
+| Multi-object tracking | Core |
+| Event detection | Core |
+| Real-time prototype | Core |
+| Cross-dataset evaluation | Core |
+| FP32/FP16 | Application-level evaluation |
+| INT8 | Not mandatory |
+| Adaptive inference | Optional |
+| LLM / multi-agent reasoning | Optional |
+| Collision prediction | Future work |
+| Multi-camera physical setup | Future work |
+| LiDAR | Future work |
+| Drone | Future work |
