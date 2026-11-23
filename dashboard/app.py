@@ -125,8 +125,7 @@ def metrics():
                     "<th>missed</th><th>false-trans</th></tr>%s</table>" % (
                         r["run_id"], r["dataset"], r["device"], prows))
     if v1:
-        secs.append("<h3>Superseded v1 aggregates (occupied-F1 values, "
-                    "macro label corrected in v2 above)</h3>")
+        v1secs = []
         for r in v1:
             overall = (r["payload"] or {}).get("overall", {})
             prows = "".join(
@@ -136,10 +135,41 @@ def metrics():
                     _fmt(v.get("avoided_frac"), True))
                 for pol, v in sorted(overall.items()))
             if prows:
-                secs.append("<h4>%s — %s</h4>" % (r["run_id"], r["dataset"]))
+                v1secs.append(
+                    "<h4>%s — %s (superseded v1: values are occupied-F1; "
+                    "see v2 above for corrected macro-F1)</h4>"
+                    "<table border=1 cellpadding=6><tr><th>policy</th><th>n</th>"
+                    "<th>invocations</th><th>occupied F1 (v1 label: F1)</th>"
+                    "<th>v1 macro label (occupied-F1)</th><th>avoided</th>"
+                    "</tr>%s</table>" % (r["run_id"], r["dataset"], prows))
+        if v1secs:
+            secs.append("<h3>Superseded v1 aggregates</h3>" + "".join(v1secs))
     if not runs:
         return render_template_string(PAGE.format(
             title="Metrics — occupancy", body="<p>%s</p>" % NO_GT))
+    statdir = os.path.join(BASE, "experiments", "statistics")
+    cis = []
+    if os.path.isdir(statdir):
+        for fn in sorted(os.listdir(statdir)):
+            if not fn.endswith(".json"):
+                continue
+            d = _load_json(os.path.join(statdir, fn))
+            if not d or "estimate_a" not in d:
+                continue
+            rows = "".join(
+                "<tr><td>%s</td><td>%s</td><td>[%s, %s]</td></tr>" % (
+                    m, _fmt(d["estimate_a"].get(m)),
+                    _fmt(d["ci_a"][m][0]), _fmt(d["ci_a"][m][1]))
+                for m in sorted(d["estimate_a"]))
+            cis.append("<h3>Uncertainty — %s</h3><p>%s; resampling unit: %s; "
+                       "n_boot=%s seed=%s</p><table border=1 cellpadding=6>"
+                       "<tr><th>metric</th><th>estimate</th><th>95%% CI</th></tr>"
+                       "%s</table>" % (
+                           fn, d.get("scope", "NOT AVAILABLE"),
+                           d.get("resampling_unit", "NOT AVAILABLE"),
+                           d.get("n_boot", "NOT AVAILABLE"),
+                           d.get("seed", "NOT AVAILABLE"), rows))
+    secs.extend(cis)
     for missing in ("detection", "tracking", "dwell_time", "spot_extraction"):
         secs.append("<h3>%s</h3><p>%s</p>" % (missing, NO_GT))
     return render_template_string(PAGE.format(
@@ -152,11 +182,11 @@ def benchmark():
     parts = []
     for r in runs:
         p = r["payload"] or {}
-        parts.append("<h3>%s — %s</h3><p>e2e p50 %.2f ms, p95 %.2f ms; "
-                     "inference p50 %.2f ms (preprocessing included). "
+        parts.append("<h3>%s — %s</h3><p>e2e p50 %s ms, p95 %s ms; "
+                     "inference p50 %s ms (preprocessing included). "
                      "Power via tegrastats in credit package (not re-measured here).</p>" % (
-                         r["run_id"], r["device"], p.get("e2e_p50", 0),
-                         p.get("e2e_p95", 0), p.get("inf_p50", 0)))
+                         r["run_id"], r["device"], _fmt(p.get("e2e_p50")),
+                         _fmt(p.get("e2e_p95")), _fmt(p.get("inf_p50"))))
     wt = _load_json(WORK_TIMES)
     if wt:
         import sys
