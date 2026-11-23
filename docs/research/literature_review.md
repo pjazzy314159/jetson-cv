@@ -1,8 +1,8 @@
-# Literature review â€” vision-based parking management on constrained edge
+# Literature review — vision-based parking management on constrained edge
 
 Survey date (project): 2026-11-23. Primary pre-existing survey:
 `D:\credit_submission\parking_thesis_credit_20261016\laptop\research\literature-matrix.md`
-(2026-10-08, 19 papers) â€” copied evidence, not re-claimed.
+(2026-10-08, 19 papers) — copied evidence, not re-claimed.
 
 ## Anchor: MetaPKLot (existence verified; numbers secondarily extracted 2026-11-23)
 
@@ -12,35 +12,33 @@ Survey date (project): 2026-11-23. Primary pre-existing survey:
   (`https://www.inf.ufpr.br/lesoliveira/download/NCA2026.pdf`).
 - Dataset: `DSBD-Research/MetaPKLot-Dataset` (Hugging Face) + challenge repos
   `DSBD-Research/MetaPKLot-Challenges`. Harmonizes PKLot, CNRPark-EXT, PLds.
-- Three tasks: (1) occupancy recognition â€” Macro-F1 + FLOPs/spot;
-  (2) dwell-time estimation â€” temporal/identity protocol;
-  (3) spot extraction â€” AP@[.50:.95]/AP50 with geometric matching.
+- Three tasks: (1) occupancy recognition — Macro-F1 + FLOPs/spot;
+  (2) dwell-time estimation — temporal/identity protocol;
+  (3) spot extraction — AP@[.50:.95]/AP50 with geometric matching.
 - Protocol (Sec.4 LODO golden rule): train on 2 datasets, test on 3rd; mean of 5 runs; no target leakage.
-- **Status: paper located, baseline table NOT yet transcribed â†’ all MetaPKLot
-  numbers in this repo are NOT VERIFIED / NOT COMPARABLE until section/table
-  references are recorded in `baseline_comparison.csv`.**
+- **Status: MetaPKLot baselines are SECONDARY_EXTRACTION_RECORDED with section/table/page references (Table 7 p.20, Tables 8–9 pp.23–24, Table 11 p.28); PRIMARY_SPOT_CHECK_REQUIRED against the PDF before any thesis defense. They are NOT upgraded to PRIMARY_SOURCE_VERIFIED. Comparability stays CONTEXT_ONLY and is recorded per row in `baseline_comparison.csv`.**
 
 ## Domain baseline (from credit survey)
 
-- Amato et al. ISCC'16/ESWA'17: per-spot mAlexNet on PKLot + CNRPark-EXT â€”
+- Amato et al. ISCC'16/ESWA'17: per-spot mAlexNet on PKLot + CNRPark-EXT —
   static classification, no temporal logic. Closest domain baseline.
 - MobileNetV3 dual-dataset training path (Yuldashev 2023): transfer works;
   delimits novelty to the *gated energy* evaluation, not the classifier.
 
 ## Closest prior art against "event-triggered parking" novelty
 
-- **Kim et al., Sensors 2025 (doi:10.3390/s25072181)** â€” dual-trigger
+- **Kim et al., Sensors 2025 (doi:10.3390/s25072181)** — dual-trigger
   + verification/stabilization queues + periodic audit gating plate detection on
   Odroid N2+ (CPU-only), private 12-spot lot, F1 0.9848. Kills any generic
   "gate inference with change detection for parking" claim (hostile review T1).
 - Gamadita & Bandung, SIML 2024: global frame-difference motion + full-frame
-  YOLOv8n, 99.86% on own lot â€” per-spot trigger and public dual-dataset eval missing.
-- Zhu et al. 2026 (arXiv:2603.2926v1-class): IR/IMU-triggered YOLOv3-tiny on Pi 5 â€”
+  YOLOv8n, 99.86% on own lot — per-spot trigger and public dual-dataset eval missing.
+- Zhu et al. 2026 (arXiv:2603.2926v1-class): IR/IMU-triggered YOLOv3-tiny on Pi 5 —
   needs extra hardware; our constraint is camera-only.
 
 ## Adaptive-inference literature (context, not parking)
 
-ApproxDet, AdaScale, Virtuoso, REMIX, AdaVP, NestDNN, LOTUS, Edge YOLO â€”
+ApproxDet, AdaScale, Virtuoso, REMIX, AdaVP, NestDNN, LOTUS, Edge YOLO —
 all compare as CONTEXT_ONLY: different hardware (TX2/server/Pi),
 different tasks (VID/COCO), or need cloud. Never a direct win/loss.
 
