@@ -1,45 +1,54 @@
-# Literature review — vision-based parking management on constrained edge
+﻿# Literature review â€” vision-based parking management on constrained edge
 
 Survey date (project): 2026-11-23. Primary pre-existing survey:
 `D:\credit_submission\parking_thesis_credit_20261016\laptop\research\literature-matrix.md`
-(2026-10-08, 19 papers) — copied evidence, not re-claimed.
+(2026-10-08, 19 papers) â€” copied evidence, not re-claimed.
 
-## Anchor: MetaPKLot (verified to exist, baselines NOT yet transcribed)
+## Anchor: MetaPKLot (existence verified; numbers secondarily extracted 2026-11-23)
 
 - Paper: de Almeida et al., "New challenges and protocols for vision-based
-  parking lot management", Neural Computing and Applications (2026).
+  parking lot management", NCA 2026 v38 Art.704.
   DOI `10.1007/s00521-026-12398-0`. Open-access PDF via UFPR
   (`https://www.inf.ufpr.br/lesoliveira/download/NCA2026.pdf`).
 - Dataset: `DSBD-Research/MetaPKLot-Dataset` (Hugging Face) + challenge repos
   `DSBD-Research/MetaPKLot-Challenges`. Harmonizes PKLot, CNRPark-EXT, PLds.
-- Three tasks: (1) occupancy recognition — Macro-F1 + FLOPs/spot;
-  (2) dwell-time estimation — temporal/identity protocol;
-  (3) spot extraction — AP@[.50:.95]/AP50 with geometric matching.
-- Protocol: cross-dataset leave-one-dataset-out (LODO); no target leakage.
-- **Status: paper located, baseline table NOT yet transcribed → all MetaPKLot
+- Three tasks: (1) occupancy recognition â€” Macro-F1 + FLOPs/spot;
+  (2) dwell-time estimation â€” temporal/identity protocol;
+  (3) spot extraction â€” AP@[.50:.95]/AP50 with geometric matching.
+- Protocol (Sec.4 LODO golden rule): train on 2 datasets, test on 3rd; mean of 5 runs; no target leakage.
+- **Status: paper located, baseline table NOT yet transcribed â†’ all MetaPKLot
   numbers in this repo are NOT VERIFIED / NOT COMPARABLE until section/table
   references are recorded in `baseline_comparison.csv`.**
 
 ## Domain baseline (from credit survey)
 
-- Amato et al. ISCC'16/ESWA'17: per-spot mAlexNet on PKLot + CNRPark-EXT —
+- Amato et al. ISCC'16/ESWA'17: per-spot mAlexNet on PKLot + CNRPark-EXT â€”
   static classification, no temporal logic. Closest domain baseline.
 - MobileNetV3 dual-dataset training path (Yuldashev 2023): transfer works;
   delimits novelty to the *gated energy* evaluation, not the classifier.
 
 ## Closest prior art against "event-triggered parking" novelty
 
-- **Kim et al., Sensors 2025 (doi:10.3390/s25072181)** — dual-trigger
+- **Kim et al., Sensors 2025 (doi:10.3390/s25072181)** â€” dual-trigger
   + verification/stabilization queues + periodic audit gating plate detection on
   Odroid N2+ (CPU-only), private 12-spot lot, F1 0.9848. Kills any generic
   "gate inference with change detection for parking" claim (hostile review T1).
 - Gamadita & Bandung, SIML 2024: global frame-difference motion + full-frame
-  YOLOv8n, 99.86% on own lot — per-spot trigger and public dual-dataset eval missing.
-- Zhu et al. 2026 (arXiv:2603.2926v1-class): IR/IMU-triggered YOLOv3-tiny on Pi 5 —
+  YOLOv8n, 99.86% on own lot â€” per-spot trigger and public dual-dataset eval missing.
+- Zhu et al. 2026 (arXiv:2603.2926v1-class): IR/IMU-triggered YOLOv3-tiny on Pi 5 â€”
   needs extra hardware; our constraint is camera-only.
 
 ## Adaptive-inference literature (context, not parking)
 
-ApproxDet, AdaScale, Virtuoso, REMIX, AdaVP, NestDNN, LOTUS, Edge YOLO —
+ApproxDet, AdaScale, Virtuoso, REMIX, AdaVP, NestDNN, LOTUS, Edge YOLO â€”
 all compare as CONTEXT_ONLY: different hardware (TX2/server/Pi),
 different tasks (VID/COCO), or need cloud. Never a direct win/loss.
+
+
+## Transcribed baselines (secondary extraction, spot-check before defense)
+
+- T1 (Sec.5.1 Table7): teacher 3x MobileNetV3-Large ensemble; student ULightPK grayscale, 2.79 MFLOPs, RPi5 about 257 spots/s. Student complete F1 .958; per-test complete PKLot .963, CNR .929, PLds .946.
+- T2 (Sec.5.2 Tables8-9): ensemble + Siamese MobileNetV3 128x128, 736.30 MFLOPs/spot, RPi5 7 spots/s. Full-pipeline global MAE 66.5 min, perfect-time acc .666 (GT-occupancy 60.4 / .785).
+- T3 (Sec.5.3 Table11): GraphSpot global AP .311 / AP50 .831 (PKLot .646/.193, CNR .901/.350, PLds .834/.341).
+- Kim 2025 (Sensors 25(7):2181): SSD-MobileNetV2 0.32 s/frame on Odroid N2+; dual-trigger 608/1124 checks at 100%/100% recall vs periodic 34560; 4-month field F1 .9848. Closest prior art; our B2 lacks per-space stabilization queues.
+- Status: rows in baseline_comparison.csv are CONTEXT_ONLY/NOT_COMPARABLE. RPi5 and Odroid results are never same-device comparisons with Jetson Nano.
