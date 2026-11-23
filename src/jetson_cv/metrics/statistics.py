@@ -30,7 +30,10 @@ def macro_from_counts(c):
 def _check_clusters(clusters_a, clusters_b, ids_a=None, ids_b=None):
     if not clusters_a:
         raise ValueError("no clusters: uncertainty NOT AVAILABLE")
-    if (ids_a is None) != (ids_b is None):
+    if clusters_b is None:
+        if ids_b is not None:
+            raise ValueError("ids_b given without clusters_b")
+    elif (ids_a is None) != (ids_b is None):
         raise ValueError("cluster ids must be given for both policies or neither")
     if ids_a is not None and clusters_b is None:
         if len(ids_a) != len(clusters_a):

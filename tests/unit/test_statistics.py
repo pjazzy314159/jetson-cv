@@ -88,7 +88,10 @@ def test_ids_duplicate_refuses():
 
 
 @pytest.mark.synthetic
-def test_ids_one_sided_refuses():
+def test_ids_annotated_single_policy_ok():
     a = [dict(C1)]
-    with pytest.raises(ValueError):
-        paired_cluster_bootstrap(a, None, ids_a=["s1"], ids_b=None)
+    r = paired_cluster_bootstrap(a, None, metrics=("macro_f1",),
+                                 n_boot=500, seed=5,
+                                 ids_a=["s1"], ids_b=None)
+    assert r["cluster_ids_verified"] is True
+    assert r["n_clusters"] == 1

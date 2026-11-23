@@ -132,17 +132,41 @@ def cmd_recompute(args):
 
     try:
         return _cmd_recompute_inner(args)
-    except ValueError as e:
-        print("FAIL validation: %s" % e)
+    except Exception as e:
+        print("FAIL validation: %s: %s" % (type(e).__name__, e))
+        try:
+            os.makedirs(args.outdir, exist_ok=True)
+            json.dump({"checks": [],
+                       "summary": {"n_pass": 0, "n_fail": 1},
+                       "error": "%s: %s" % (type(e).__name__, e)},
+                      open(os.path.join(args.outdir, "recomputed.json"),
+                           "w", encoding="utf-8"), indent=1)
+        except Exception:
+            pass
         return 1
+
+
+def _sha_file(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _load_json(path, label, check):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        check(label + "_loadable", False, "%s: %s" % (path, e))
+        return None
 
 
 def _cmd_recompute_inner(args):
     from jetson_cv.metrics.statistics import paired_cluster_bootstrap
 
-    dump = json.load(open(args.raw_dump, encoding="utf-8"))
-    keys = json.load(open(args.sequence_keys, encoding="utf-8"))
-    seqkeys = keys["sequence_keys"] if isinstance(keys, dict) else keys
     checks, ok_all = [], []
 
     def check(name, ok, detail=""):
@@ -150,25 +174,72 @@ def _cmd_recompute_inner(args):
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (": " + str(detail) if detail else ""))
 
-    pols = dump.get("policies", {})
-    check("four_policies", sorted(pols) == ["B0", "B1", "B2", "P1"],
-          sorted(pols))
-    check("n_sequences_960", all(len(pols[p]) == 960 for p in pols),
-          {p: len(pols[p]) for p in pols})
-    check("sequence_keys_960", len(seqkeys) == 960, len(seqkeys))
+    def finish(note):
+        os.makedirs(args.outdir, exist_ok=True)
+        json.dump({"checks": checks,
+                   "summary": {"n_pass": sum(1 for c in checks if c["pass"]),
+                               "n_fail": sum(1 for c in checks if not c["pass"]),
+                               "note": note}},
+                  open(os.path.join(args.outdir, "recomputed.json"),
+                       "w", encoding="utf-8"), indent=1)
+        return 0 if all(ok_all) and ok_all else 1
+
+    dump = _load_json(args.raw_dump, "raw_dump", check)
+    keys = _load_json(args.sequence_keys, "sequence_keys", check)
+    if dump is None or keys is None:
+        return finish("unreadable input")
+    seqkeys = keys.get("sequence_keys") if isinstance(keys, dict) else keys
+    if not isinstance(seqkeys, list) or len(seqkeys) != 960 or \
+            any(not isinstance(k, str) for k in seqkeys):
+        check("sequence_keys_wellformed", False, type(seqkeys))
+        return finish("bad keys")
+    check("sequence_keys_wellformed", True, "960 string keys")
+
+    pols = dump.get("policies") if isinstance(dump, dict) else None
+    if not isinstance(pols, dict) or sorted(pols) != ["B0", "B1", "B2", "P1"]:
+        check("four_policies", False,
+              sorted(pols) if isinstance(pols, dict) else type(pols))
+        return finish("bad policies")
+    check("four_policies", True, "B0/B1/B2/P1")
+    try:
+        for p in pols:
+            if len(pols[p]) != 960:
+                raise ValueError("policy %s has %d seqs" % (p, len(pols[p])))
+            for s in pols[p]:
+                for row in s:
+                    if len(row) != 3:
+                        raise ValueError("bad row in %s" % p)
+    except (ValueError, TypeError) as e:
+        check("dump_shape_valid", False, str(e))
+        return finish("bad dump shape")
+    check("dump_shape_valid", True, "960 seqs/policy, (lab,state,inv) rows")
+
+    man = None
     if args.manifest:
-        man = json.load(open(args.manifest, encoding="utf-8"))
-        man_lens = [sum(len(seg) for seg in man[k]) for k in seqkeys]
-        dump_lens = [len(s) for s in pols["B0"]]
-        check("per_space_obs_match_manifest", man_lens == dump_lens,
-              "total=%d" % sum(dump_lens))
+        man = _load_json(args.manifest, "manifest", check)
+        if man is None:
+            return finish("unreadable manifest")
+        try:
+            man_seqs = []
+            for k in seqkeys:
+                for seg in man[k]:
+                    man_seqs.append([lab for _rel, lab in seg])
+        except (KeyError, TypeError, ValueError) as e:
+            check("manifest_joinable", False, str(e))
+            return finish("manifest join failed")
+        dump_seqs = [[lab for lab, _st, _inv in s] for s in pols["B0"]]
+        check("sequence_identity_binding_labels",
+              man_seqs == dump_seqs,
+              "per-observation label equality, manifest order vs dump order")
+        check("n_obs_total", sum(len(s) for s in dump_seqs) == 18982,
+              sum(len(s) for s in dump_seqs))
         order_h = __import__("hashlib").sha256(
             "\n".join(seqkeys).encode()).hexdigest()
         check("sequence_order_hash",
               order_h == "b5c4087d3b820978989f8c6032f147d1967ebf5d1e989a0ea68a5590aadc2128",
               order_h[:16])
     else:
-        check("manifest_optional_skipped", True, "no --manifest given")
+        check("sequence_binding_skipped", True, "no --manifest given")
     metrics, clusters = {}, {}
     for pol, seqs in sorted(pols.items()):
         all_recs = [[{"i": i, "label": lab, "state": st, "invoked": bool(inv)}
@@ -206,7 +277,148 @@ def _cmd_recompute_inner(args):
             n_boot=args.n_boot, seed=args.seed,
             resampling_unit="parking-space sequence",
             ids_a=seqkeys, ids_b=list(seqkeys))
-    os.makedirs(args.outdir, exist_ok=True)
+    single = {}
+    if args.stats:
+        for pol in ("B0", "B1", "B2", "P1"):
+            single[pol] = paired_cluster_bootstrap(
+                clusters[pol], metrics=("macro_f1", "occupied_f1", "accuracy",
+                                        "free_f1"),
+                n_boot=10000, seed=20261123,
+                resampling_unit="parking-space sequence",
+                ids_a=seqkeys, ids_b=None)
+    if args.expected:
+        exp = _load_json(args.expected, "expected", check)
+        if exp is not None:
+            for pol, m in sorted(metrics.items()):
+                em = exp["policies"][pol]
+                for k in INT_FIELDS:
+                    check("v3_%s_%s_exact" % (pol, k), m[k] == em[k],
+                          "%r vs %r" % (m[k], em[k]))
+                for k in FLOAT_FIELDS:
+                    check("v3_%s_%s_tol" % (pol, k),
+                          abs(m[k] - em[k]) <= args.tolerance,
+                          "%r vs %r" % (m[k], em[k]))
+                check("v3_%s_confusion_exact" % pol,
+                      m["confusion_matrix"] == em["confusion_matrix"],
+                      json.dumps(m["confusion_matrix"])[:120])
+                check("v3_%s_support_exact" % pol,
+                      m["support"] == em["support"], json.dumps(m["support"]))
+            eprov = exp.get("provenance", {})
+            dprov = dump.get("provenance", {}) if isinstance(dump, dict) else {}
+            for k in ("weights_sha256", "run_utc_start", "manifest_n_spaces"):
+                check("prov_%s" % k, eprov.get(k) == dprov.get(k),
+                      "%r vs %r" % (eprov.get(k), dprov.get(k)))
+            check("prov_config", eprov.get("config") == dprov.get("config"), "equal?")
+            for ck, ev in sorted(exp.get("paired_cluster_bootstrap", {}).items()):
+                got = paired.get(ck)
+                if got is None or args.n_boot != 10000 or args.seed != 20261123:
+                    check("paired_%s_skipped" % ck, True,
+                          "n_boot/seed differ from v3 record")
+                    continue
+                for mk in ("macro_f1", "occupied_f1", "accuracy"):
+                    a = got["estimate_diff_a_minus_b"][mk]
+                    b = ev["estimate_diff_a_minus_b"][mk]
+                    check("paired_%s_%s_diff" % (ck, mk), abs(a - b) <= 1e-9,
+                          "%r vs %r" % (a, b))
+                    ca = got["ci_diff_a_minus_b"][mk]
+                    cb = ev["ci_diff_a_minus_b"][mk]
+                    check("paired_%s_%s_ci" % (ck, mk),
+                          all(abs(x - y) <= 1e-9 for x, y in zip(ca, cb)),
+                          "%r vs %r" % (ca, cb))
+    if args.provenance:
+        prov = _load_json(args.provenance, "provenance", check)
+        if prov is not None:
+            pins, pe = prov.get("inputs", {}), prov.get("execution", {})
+            check("prov_model_sha",
+                  str(pins.get("model", {}).get("sha256", "")).lower() ==
+                  str(dump["provenance"].get("weights_sha256", "")).lower(),
+                  pins.get("model", {}).get("sha256", "")[:16])
+            check("prov_config_values",
+                  pins.get("config", {}).get("values") ==
+                  dump["provenance"].get("config"), "equal?")
+            check("prov_timestamp",
+                  pe.get("start_utc") ==
+                  dump["provenance"].get("run_utc_start"),
+                  dump["provenance"].get("run_utc_start"))
+            check("prov_n_spaces",
+                  pins.get("manifest", {}).get("n_spaces") == 960, "960")
+            if args.manifest:
+                try:
+                    mh = _sha_file(args.manifest)
+                except OSError as e:
+                    mh = None
+                    check("manifest_bytes_hashable", False, str(e))
+                if mh is not None:
+                    check("prov_manifest_sha",
+                          mh.lower() == str(pins.get("manifest", {}).get("sha256", "")).lower(), mh[:16])
+            oh = __import__("hashlib").sha256(
+                "\n".join(seqkeys).encode()).hexdigest()
+            if oh != pins.get("manifest", {}).get("sequence_order_sha256"):
+                check("prov_order_sha", False, oh[:16])
+            else:
+                check("prov_order_sha", True, oh[:16])
+            for field in ("model", "config", "manifest", "pipeline_code"):
+                check("prov_has_%s" % field,
+                      isinstance(pins.get(field), dict),
+                      type(pins.get(field)).__name__)
+            check("prov_has_execution",
+                  isinstance(pe, dict) and "start_utc" in pe and
+                  "runner_sha256" in pe,
+                  ",".join(sorted(pe)) if isinstance(pe, dict) else type(pe).__name__)
+            crop = prov.get("crop_inventory", {}) if isinstance(prov, dict) else {}
+            check("prov_crop_inventory_recorded",
+                  crop.get("n_jpg") == 18982 and "bytes" in crop,
+                  "read-only Jetson inventory; bytes not re-measured offline")
+            if args.pipeline_code:
+                try:
+                    ph = _sha_file(args.pipeline_code)
+                except OSError as e:
+                    ph = None
+                    check("pipeline_bytes_hashable", False, str(e))
+                if ph is not None:
+                    check("prov_pipeline_sha",
+                          ph.lower() == str(pins.get("pipeline_code", {}).get("sha256", "")).lower(),
+                          ph[:16])
+            if args.runner_code:
+                try:
+                    rh = _sha_file(args.runner_code)
+                except OSError as e:
+                    rh = None
+                    check("runner_bytes_hashable", False, str(e))
+                if rh is not None:
+                    check("prov_runner_sha",
+                          rh.lower() == str(pe.get("runner_sha256", "")).lower(), rh[:16])
+    if args.stats:
+        st = _load_json(args.stats, "stats", check)
+        if st is not None:
+            for pol, pent in sorted(st.get("per_policy", {}).items()):
+                for mk in ("macro_f1", "occupied_f1", "accuracy", "free_f1"):
+                    a = single[pol]["estimate_a"][mk]
+                    b = pent["estimate_a"][mk]
+                    check("stats_%s_%s_point" % (pol, mk), abs(a - b) <= 1e-9,
+                          "%r vs %r" % (a, b))
+                    ca = single[pol]["ci_a"][mk]
+                    cb = pent["ci_a"][mk]
+                    check("stats_%s_%s_ci" % (pol, mk),
+                          all(abs(x - y) <= 1e-9 for x, y in zip(ca, cb)),
+                          "%r vs %r" % (ca, cb))
+            for ck, pent in sorted(st.get("paired", {}).items()):
+                base = ck.replace("_vs_B0", "") + "_vs_B0"
+                got = paired.get(base)
+                if got is None or args.n_boot != 10000 or args.seed != 20261123:
+                    check("stats_%s_skipped" % ck, True,
+                          "n_boot/seed differ from stats record")
+                    continue
+                for mk in ("macro_f1", "occupied_f1", "accuracy"):
+                    a = got["estimate_diff_a_minus_b"][mk]
+                    b = pent["estimate_diff"][mk]
+                    check("stats_%s_%s_diff" % (ck, mk), abs(a - b) <= 1e-9,
+                          "%r vs %r" % (a, b))
+                    ca = got["ci_diff_a_minus_b"][mk]
+                    cb = pent["ci_diff"][mk]
+                    check("stats_%s_%s_ci" % (ck, mk),
+                          all(abs(x - y) <= 1e-9 for x, y in zip(ca, cb)),
+                          "%r vs %r" % (ca, cb))
     out = {"checks": checks,
            "metrics": metrics,
            "tolerance": {"float_abs": args.tolerance, "int": "exact",
@@ -214,66 +426,16 @@ def _cmd_recompute_inner(args):
                                  "tolerance guards float summation order only"},
            "paired": {k: {"estimate_diff": v["estimate_diff_a_minus_b"],
                            "ci_diff": v["ci_diff_a_minus_b"]}
-                      for k, v in paired.items()}}
+                      for k, v in paired.items()},
+           "single": {p: {"estimate": v["estimate_a"], "ci": v["ci_a"]}
+                      for p, v in single.items()},
+           "summary": {"n_pass": sum(1 for c in checks if c["pass"]),
+                       "n_fail": sum(1 for c in checks if not c["pass"])}}
+    os.makedirs(args.outdir, exist_ok=True)
     json.dump(out, open(os.path.join(args.outdir, "recomputed.json"),
                         "w", encoding="utf-8"), indent=1)
-    if args.expected:
-        exp = json.load(open(args.expected, encoding="utf-8"))
-        for pol, m in sorted(metrics.items()):
-            em = exp["policies"][pol]
-            for k in INT_FIELDS:
-                check("v3_%s_%s_exact" % (pol, k), m[k] == em[k],
-                      "%r vs %r" % (m[k], em[k]))
-            for k in FLOAT_FIELDS:
-                check("v3_%s_%s_tol" % (pol, k),
-                      abs(m[k] - em[k]) <= args.tolerance,
-                      "%r vs %r" % (m[k], em[k]))
-            check("v3_%s_confusion_exact" % pol,
-                  m["confusion_matrix"] == em["confusion_matrix"],
-                  json.dumps(m["confusion_matrix"]))
-            check("v3_%s_support_exact" % pol,
-                  m["support"] == em["support"], json.dumps(m["support"]))
-        eprov, dprov = exp.get("provenance", {}), dump.get("provenance", {})
-        for k in ("weights_sha256", "run_utc_start", "manifest_n_spaces"):
-            check("prov_%s" % k, eprov.get(k) == dprov.get(k),
-                  "%r vs %r" % (eprov.get(k), dprov.get(k)))
-        check("prov_config", eprov.get("config") == dprov.get("config"), "equal?")
-        for ck, ev in sorted(exp.get("paired_cluster_bootstrap", {}).items()):
-            got = paired.get(ck)
-            if got is None or args.n_boot != 10000 or args.seed != 20261123:
-                check("paired_%s_skipped" % ck, True,
-                      "benchmark n_boot/seed differ from v3 record")
-                continue
-            for mk in ("macro_f1", "occupied_f1", "accuracy"):
-                a = got["estimate_diff_a_minus_b"][mk]
-                b = ev["estimate_diff_a_minus_b"][mk]
-                check("paired_%s_%s_diff" % (ck, mk), abs(a - b) <= 1e-9,
-                      "%r vs %r" % (a, b))
-                ca = got["ci_diff_a_minus_b"][mk]
-                cb = ev["ci_diff_a_minus_b"][mk]
-                check("paired_%s_%s_ci" % (ck, mk),
-                      all(abs(x - y) <= 1e-9 for x, y in zip(ca, cb)),
-                      "%r vs %r" % (ca, cb))
-    if args.stats:
-        st = json.load(open(args.stats, encoding="utf-8"))
-        for pol, pent in sorted(st.get("per_policy", {}).items()):
-            for mk in ("macro_f1", "occupied_f1", "accuracy", "free_f1"):
-                a = paired_stats_single(clusters[pol], mk, args)
-                b = pent["estimate_a"][mk]
-                check("stats_%s_%s" % (pol, mk), abs(a - b) <= 1e-9,
-                      "%r vs %r" % (a, b))
-    print("wrote %s/recomputed.json" % args.outdir)
-    return 0 if all(ok_all) else 1
-
-
-def paired_stats_single(cluster_counts, metric, args):
-    """Single-policy bootstrap point estimate (fixed 10k/seed20261123 to match
-    the published statistics artifact, independent of --n-boot)."""
-    from jetson_cv.metrics.statistics import paired_cluster_bootstrap
-    r = paired_cluster_bootstrap(
-        cluster_counts, metrics=(metric,), n_boot=10000, seed=20261123,
-        resampling_unit="parking-space sequence")
-    return r["estimate_a"][metric]
+    print("wrote %s/recomputed.json %s" % (args.outdir, out["summary"]))
+    return 0 if all(ok_all) and ok_all else 1
 
 
 def cmd_report(args):
@@ -349,6 +511,9 @@ def main(argv=None):
     p.add_argument("--manifest", default=None)
     p.add_argument("--expected", default=None)
     p.add_argument("--stats", default=None)
+    p.add_argument("--provenance", default=None)
+    p.add_argument("--pipeline-code", default=None)
+    p.add_argument("--runner-code", default=None)
     p.add_argument("--tolerance", type=float, default=1e-9)
     p.add_argument("--n-boot", type=int, default=10000)
     p.add_argument("--seed", type=int, default=20261123)

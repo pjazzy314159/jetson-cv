@@ -3,16 +3,23 @@
 Fails on: known-stale assertions, junit failures, count mismatches,
 v3 headline numbers disagreeing across artifacts, placeholder timestamps.
 Does NOT re-run heavy recomputation (see `cli recompute`).
+
+Location-independent: the repository root is resolved from this file's path
+(reports/consolidation/ -> repo root), never from the process working
+directory or a hard-coded machine path.
 """
 import csv
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-BASE = r"E:\LAB\jetson-cv"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BASE = str(REPO_ROOT)
 FAIL = []
 
 
@@ -35,6 +42,15 @@ DOCS = ["docs/research/experimental_protocol_v2.md",
         "README.md"]
 
 
+def check_no_hardcoded_root():
+    src = io.open(str(Path(__file__)), encoding="utf-8-sig").read()
+    drive = chr(69) + ":"
+    for bad in (drive + chr(92) + "LAB", drive + "/LAB",
+                "C:" + chr(92) + "Users"):
+        if bad in src:
+            fail("audit pins a machine path %r" % bad)
+
+
 def check_stale():
     for rel in DOCS:
         t = io.open(os.path.join(BASE, rel), encoding="utf-8-sig").read()
@@ -46,7 +62,9 @@ def check_stale():
 def check_junit():
     root = ET.parse(os.path.join(BASE, "reports", "quality",
                                  "junit.xml")).getroot().find("testsuite")
-    n, f, e = int(root.get("tests")), int(root.get("failures")), int(root.get("errors", 0))
+    n = int(root.get("tests"))
+    f = int(root.get("failures", 0) or 0)
+    e = int(root.get("errors", 0) or 0)
     if f or e:
         fail("junit has failures=%d errors=%d" % (f, e))
     print("junit tests=%d failures=%d errors=%d" % (n, f, e))
@@ -56,15 +74,21 @@ def check_junit():
 def check_counts(n):
     t = io.open(os.path.join(BASE, "reports", "quality", "README.md"),
                 encoding="utf-8-sig").read()
-    m = re.search(r"Unit: (\d+).*Integration: (\d+)", t)
+    m = re.search(r"Unit: (\d+) \(([^)]*)\)\. Integration: (\d+) \(([^)]*)\)",
+                  t)
     if not m:
         fail("quality README has no Unit/Integration counts")
         return
-    u, it = int(m.group(1)), int(m.group(2))
+    u, ufiles, it, itfiles = (int(m.group(1)), m.group(2),
+                              int(m.group(3)), m.group(4))
+    for label, total, files in (("Unit", u, ufiles),
+                                ("Integration", it, itfiles)):
+        parts = re.findall(r"(\d+)", files)
+        if sum(int(x) for x in parts) != total:
+            fail("quality README %s per-file counts %s do not sum to %d"
+                 % (label, files, total))
     if u + it != n:
         fail("quality README %d+%d != junit %d" % (u, it, n))
-    if (u, it) != (44, 40):
-        fail("expected 44 unit + 40 integration, README says %d + %d" % (u, it))
 
 
 def check_v3_numbers():
@@ -77,8 +101,8 @@ def check_v3_numbers():
     rows = list(csv.DictReader(open(os.path.join(
         BASE, "docs", "research", "baseline_comparison.csv"),
         encoding="utf-8-sig")))
-    hit = [r for r in rows if r.get("run_id", "") == "" and
-           "SmallCNN cls_full (torch CUDA)" in r.get("model", "") and
+    hit = [r for r in rows
+           if "SmallCNN cls_full (torch CUDA)" in r.get("model", "") and
            "full test" in r.get("dataset_or_target", "")]
     if not hit or abs(float(hit[0]["value"]) - macro) > 1e-4:
         fail("baseline CSV missing/mismatched verified B2 macro row")
@@ -98,10 +122,27 @@ def check_manifest_ts():
                      % (r["run_id"], r.get("created_utc")))
 
 
+def live_collected_total():
+    import os
+    r = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q",
+         "-m", "not jetson and not infra"],
+        cwd=str(REPO_ROOT), capture_output=True, text=True)
+    m = re.search(r"(\d+) tests? collected", r.stdout)
+    if not m:
+        fail("pytest collection failed: %s" % r.stderr[-300:])
+        return None
+    return int(m.group(1))
+
+
 def main():
+    del FAIL[:]
+    check_no_hardcoded_root()
     check_stale()
-    n = check_junit()
-    check_counts(n)
+    check_junit()
+    n = live_collected_total()
+    if n is not None:
+        check_counts(n)
     check_v3_numbers()
     check_manifest_ts()
     if FAIL:
