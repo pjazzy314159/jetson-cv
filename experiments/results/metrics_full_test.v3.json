@@ -1,0 +1,333 @@
+{
+ "run_id": "CREDIT_FULL_RERUN_NANO_V3_VERIFIED",
+ "status": "measured",
+ "task": "occupancy",
+ "dataset": "CNRPark-EXT full test (18,982 obs, 960 spaces, 3 days)",
+ "split": "day-separated 2015-11-20/2015-12-22/2016-01-18",
+ "device": "jetson-nano-A02 (torch CUDA SmallCNN, frozen_full config)",
+ "created_utc": "2026-11-23T07:12:39Z",
+ "provenance": {
+  "device": "jetson-nano-A02",
+  "run_utc_start": "2026-11-23T07:12:39Z",
+  "weights": "/home/pjazzy/cls_full.pt",
+  "weights_sha256": "427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc",
+  "config": {
+   "period": 4,
+   "thr": 12.0,
+   "thr_hi": 14.0,
+   "thr_lo": 8.0,
+   "ns": 1,
+   "audit": 8,
+   "audit_init": 8,
+   "audit_min": 2,
+   "audit_max": 8
+  },
+  "config_src": "/home/pjazzy/frozen_full.json",
+  "manifest": "/home/pjazzy/full_days.json",
+  "manifest_n_spaces": 960,
+  "spot_dir": "/home/pjazzy/spotfull",
+  "torch": "1.10.0",
+  "cuda_available": true,
+  "runner": "/tmp/rerun_full_corrected.py (nano_replay.run_policy unmodified; no aggregates computed)",
+  "elapsed_s": 371.9
+ },
+ "correction": "true binary macro-F1 recomputed from per-observation (label, state, invoked) dump; supersedes v2 NOT VERIFIED",
+ "policies": {
+  "B0": {
+   "n": 18982,
+   "invocations": 18982,
+   "avoided_frac": 0.0,
+   "precision": 0.9958569894123063,
+   "recall": 0.9869971865257395,
+   "f1": 0.9914072942524346,
+   "free_precision": 0.9712508406186954,
+   "free_recall": 0.9907391528039787,
+   "free_f1": 0.9808982086764582,
+   "macro_f1": 0.9861527514644464,
+   "accuracy": 0.988146665261827,
+   "confusion_matrix": {
+    "0": {
+     "0": 5777,
+     "1": 54
+    },
+    "1": {
+     "0": 171,
+     "1": 12980
+    }
+   },
+   "support": {
+    "0": 5831,
+    "1": 13151
+   },
+   "state_flips": 1675,
+   "false_transitions": 129,
+   "false_transition_rate": 0.07701492537313433,
+   "retained": 0,
+   "retained_wrong": 0,
+   "retained_wrong_rate": 0.0,
+   "labelled_transitions": 1598,
+   "missed_transitions": 52,
+   "missed_rate": 0.03254067584480601
+  },
+  "B1": {
+   "n": 18982,
+   "invocations": 4928,
+   "avoided_frac": 0.7403856284901486,
+   "precision": 0.9497449619533406,
+   "recall": 0.8636605581324615,
+   "f1": 0.9046594982078854,
+   "free_precision": 0.7446959988608857,
+   "free_recall": 0.8969302006516893,
+   "free_f1": 0.8137544733156994,
+   "macro_f1": 0.8592069857617923,
+   "accuracy": 0.8738805183858392,
+   "confusion_matrix": {
+    "0": {
+     "0": 5230,
+     "1": 601
+    },
+    "1": {
+     "0": 1793,
+     "1": 11358
+    }
+   },
+   "support": {
+    "0": 5831,
+    "1": 13151
+   },
+   "state_flips": 1288,
+   "false_transitions": 924,
+   "false_transition_rate": 0.717391304347826,
+   "retained": 14054,
+   "retained_wrong": 2325,
+   "retained_wrong_rate": 0.16543332858972534,
+   "labelled_transitions": 1598,
+   "missed_transitions": 1234,
+   "missed_rate": 0.772215269086358
+  },
+  "B2": {
+   "n": 18982,
+   "invocations": 9732,
+   "avoided_frac": 0.4873037614582236,
+   "precision": 0.9957812380148807,
+   "recall": 0.9871492662154969,
+   "f1": 0.9914464640293266,
+   "free_precision": 0.9715727502102607,
+   "free_recall": 0.9905676556336821,
+   "free_f1": 0.9809782608695653,
+   "macro_f1": 0.9862123624494459,
+   "accuracy": 0.9881993467495522,
+   "confusion_matrix": {
+    "0": {
+     "0": 5776,
+     "1": 55
+    },
+    "1": {
+     "0": 169,
+     "1": 12982
+    }
+   },
+   "support": {
+    "0": 5831,
+    "1": 13151
+   },
+   "state_flips": 1650,
+   "false_transitions": 115,
+   "false_transition_rate": 0.0696969696969697,
+   "retained": 9250,
+   "retained_wrong": 84,
+   "retained_wrong_rate": 0.00908108108108108,
+   "labelled_transitions": 1598,
+   "missed_transitions": 63,
+   "missed_rate": 0.039424280350438046
+  },
+  "P1": {
+   "n": 18982,
+   "invocations": 9715,
+   "avoided_frac": 0.48819934674955223,
+   "precision": 0.9950867495777675,
+   "recall": 0.9856284693179226,
+   "f1": 0.9903350269320396,
+   "free_precision": 0.9682672934855607,
+   "free_recall": 0.9890241811010119,
+   "free_f1": 0.978535674896072,
+   "macro_f1": 0.9844353509140558,
+   "accuracy": 0.986671583605521,
+   "confusion_matrix": {
+    "0": {
+     "0": 5767,
+     "1": 64
+    },
+    "1": {
+     "0": 189,
+     "1": 12962
+    }
+   },
+   "support": {
+    "0": 5831,
+    "1": 13151
+   },
+   "state_flips": 1642,
+   "false_transitions": 118,
+   "false_transition_rate": 0.07186358099878197,
+   "retained": 9267,
+   "retained_wrong": 121,
+   "retained_wrong_rate": 0.013057084277543974,
+   "labelled_transitions": 1598,
+   "missed_transitions": 74,
+   "missed_rate": 0.04630788485607009
+  }
+ },
+ "paired_cluster_bootstrap": {
+  "B2_vs_B0": {
+   "n_clusters": 960,
+   "n_boot": 10000,
+   "seed": 20261123,
+   "alpha": 0.05,
+   "resampling_unit": "parking-space sequence",
+   "estimate_a": {
+    "macro_f1": 0.9862123624494459,
+    "occupied_f1": 0.9914464640293266,
+    "accuracy": 0.9881993467495522
+   },
+   "ci_a": {
+    "macro_f1": [
+     0.9821255226586925,
+     0.9898022293645083
+    ],
+    "occupied_f1": [
+     0.9889071403305506,
+     0.9936612188788758
+    ],
+    "accuracy": [
+     0.9847183231247535,
+     0.9912517736180892
+    ]
+   },
+   "estimate_b": {
+    "macro_f1": 0.9861527514644464,
+    "occupied_f1": 0.9914072942524346,
+    "accuracy": 0.988146665261827
+   },
+   "estimate_diff_a_minus_b": {
+    "macro_f1": 5.9610984999514116e-05,
+    "occupied_f1": 3.916977689200074e-05,
+    "accuracy": 5.268148772519243e-05
+   },
+   "ci_diff_a_minus_b": {
+    "macro_f1": [
+     -0.0008638689422184487,
+     0.001035770736800634
+    ],
+    "occupied_f1": [
+     -0.0005420659997836336,
+     0.0006530087508449606
+    ],
+    "accuracy": [
+     -0.0007382807814147296,
+     0.000895538113048544
+    ]
+   }
+  },
+  "P1_vs_B0": {
+   "n_clusters": 960,
+   "n_boot": 10000,
+   "seed": 20261123,
+   "alpha": 0.05,
+   "resampling_unit": "parking-space sequence",
+   "estimate_a": {
+    "macro_f1": 0.9844353509140558,
+    "occupied_f1": 0.9903350269320396,
+    "accuracy": 0.986671583605521
+   },
+   "ci_a": {
+    "macro_f1": [
+     0.9801708818364755,
+     0.9882465436927339
+    ],
+    "occupied_f1": [
+     0.9876930636008767,
+     0.9927214523255914
+    ],
+    "accuracy": [
+     0.9830392191708561,
+     0.9899383659063372
+    ]
+   },
+   "estimate_b": {
+    "macro_f1": 0.9861527514644464,
+    "occupied_f1": 0.9914072942524346,
+    "accuracy": 0.988146665261827
+   },
+   "estimate_diff_a_minus_b": {
+    "macro_f1": -0.001717400550390602,
+    "occupied_f1": -0.001072267320395004,
+    "accuracy": -0.0014750816563060543
+   },
+   "ci_diff_a_minus_b": {
+    "macro_f1": [
+     -0.003377445787566974,
+     -0.00018370434729035606
+    ],
+    "occupied_f1": [
+     -0.002127999354950691,
+     -0.00010906693924972525
+    ],
+    "accuracy": [
+     -0.0029010045395404136,
+     -0.0001576603218995693
+    ]
+   }
+  },
+  "B1_vs_B0": {
+   "n_clusters": 960,
+   "n_boot": 10000,
+   "seed": 20261123,
+   "alpha": 0.05,
+   "resampling_unit": "parking-space sequence",
+   "estimate_a": {
+    "macro_f1": 0.8592069857617923,
+    "occupied_f1": 0.9046594982078854,
+    "accuracy": 0.8738805183858392
+   },
+   "ci_a": {
+    "macro_f1": [
+     0.8525908944069971,
+     0.8656795678450826
+    ],
+    "occupied_f1": [
+     0.8992567938211041,
+     0.909872638674293
+    ],
+    "accuracy": [
+     0.8677701419900475,
+     0.8797985024756432
+    ]
+   },
+   "estimate_b": {
+    "macro_f1": 0.9861527514644464,
+    "occupied_f1": 0.9914072942524346,
+    "accuracy": 0.988146665261827
+   },
+   "estimate_diff_a_minus_b": {
+    "macro_f1": -0.12694576570265403,
+    "occupied_f1": -0.08674779604454919,
+    "accuracy": -0.1142661468759878
+   },
+   "ci_diff_a_minus_b": {
+    "macro_f1": [
+     -0.13317836630391955,
+     -0.12079321013351733
+    ],
+    "occupied_f1": [
+     -0.09192253837052539,
+     -0.08174308051035217
+    ],
+    "accuracy": [
+     -0.12010944033016598,
+     -0.10851920295315413
+    ]
+   }
+  }
+ }
+}

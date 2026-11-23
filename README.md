@@ -1159,12 +1159,15 @@ Then open `http://127.0.0.1:5000`.
   occupancy/detection/dwell/benchmark metric library with golden tests,
   run-record schema, Flask dashboard with honest NOT MEASURED / NOT AVAILABLE /
   NOT VERIFIED states, CSV/JSON/Markdown export.
+- VERIFIED (Nano rerun 2026-11-23): full CNR-EXT test B2 macro-F1 0.9862 =
+  B0 0.9862 (paired diff CI includes 0) at 48.7% fewer invocations; P1 0.9844;
+  classifier 5.57 ms p50, trigger 0.074 ms p50 (component scope).
 - Measured: CNRPark-EXT + PKLot change-triggered occupancy replays (credit
-  package, provenance in `experiments/manifests/runs.json`). Occupied-class F1:
-  B2 0.9912 vs always-on 0.9914 (full CNR-EXT), transfer 0.9345 (PKLot).
-  TRUE binary Macro-F1 is NOT VERIFIED for gated policies (per-observation
-  labels unavailable); pilot B0 recomputed exactly: macro 0.9833, acc 0.9869.
-  See `experiments/results/*.v2.json`. Jetson Nano e2e latency p50 7.55 ms;
+  package, provenance in `experiments/manifests/runs.json`). Old credit-table
+  occupied-class F1: B2 0.9912 vs always-on 0.9914 (full laptop replay),
+  transfer 0.9345 (PKLot). TRUE binary Macro-F1 for laptop-gated replay
+  remains NOT VERIFIED; pilot B0 recomputed exactly: macro 0.9833, acc 0.9869.
+  See `experiments/results/*.v2.json` (relabeled) and `*.v3.json` (Nano rerun). Jetson Nano e2e latency p50 7.55 ms;
   raw TensorRT trace as NOT VERIFIED evidence.
 - BLOCKED: detection/tracking/dwell/spot-extraction accuracy (no licensed
   labels in repo); MetaPKLot baseline transcription (paper located, numbers
