@@ -1,8 +1,8 @@
-"""Change-triggered occupancy replay (vendored, read-only reference).
+﻿"""Change-triggered occupancy replay (vendored, with documented correction).
 
 Provenance: D:\\credit_submission\\parking_thesis_credit_20261016\\laptop\\
 experiments\\jetson-feasibility\\policies.py (credit-submission package with
-per-file SHA-256 in its MANIFEST.csv). Copied without modification into
+per-file SHA-256 in its MANIFEST.csv). Copied intact, then CORRECTED 2026-11-23 (macro_f1 fix; run_policy unchanged) in
 ``_policies_vendored.py``; this module re-exports the public API and documents
 the operational contract. Original files are never edited in place.
 
@@ -15,3 +15,4 @@ day-separated splits, identical initial states and classifier outputs.
 from ._policies_vendored import run_policy, sig_small, summarize  # noqa: F401
 
 __all__ = ["run_policy", "sig_small", "summarize"]
+

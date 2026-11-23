@@ -9,6 +9,16 @@ Change signal: mean abs diff of 32x32 grayscale vs last CLASSIFIED crop.
 
 Policies return per-observation records + summary metrics (see THESIS.md for
 operational definitions).
+
+CORRECTION 2026-11-23 (macro_f1): the original summarize() returned
+"macro_f1": f1 where f1 is the pooled positive-class (occupied) F1 — NOT a
+class average. The corrected summarize() below keeps precision/recall/f1 as
+occupied-class values (documented), adds free_precision/free_recall/free_f1,
+and computes macro_f1 as the TRUE unweighted mean of both class F1 scores,
+plus accuracy, confusion_matrix and support. run_policy() is UNCHANGED.
+Byte-identical original: D:\\credit_submission\\...\\policies.py,
+SHA-256 0751e4d0ae4396e36df625e45a69edf30946315238a8f3cb0e2725b7ee6d4098
+(per-file hash in that package's MANIFEST.csv). Original archives untouched.
 """
 import numpy as np
 from PIL import Image
@@ -78,7 +88,19 @@ def run_policy(obs, clf, policy, cfg):
     return recs, {"invocations": inv}
 
 def summarize(all_recs):
-    """all_recs: list of per-space rec lists. Returns metric dict."""
+    """all_recs: list of per-space rec lists. Returns metric dict.
+
+    Label contract: every rec needs state/label in {0, 1} (0=free, 1=occupied).
+    Empty input or any other label raises ValueError (no silent misaccounting).
+
+    Metric definitions (CORRECTED 2026-11-23; see header):
+    - precision/recall/f1: OCCUPIED-class (positive-class) values. This matches
+      the pre-correction convention, so historical "f1" numbers keep their value
+      but must be read as occupied-class F1, not as a task average.
+    - free_precision/free_recall/free_f1: FREE-class values.
+    - macro_f1: TRUE unweighted mean of free-F1 and occupied-F1.
+    - accuracy: (tp + tn) / n. confusion_matrix/support: explicit counts.
+    """
     tp = fp = fn = tn = 0
     flips = false_flips = 0
     retained = retained_wrong = 0
@@ -89,8 +111,11 @@ def summarize(all_recs):
         prev_lab = None
         for r in recs:
             tot += 1
-            inv += r["invoked"]
+            inv += 1 if r["invoked"] else 0
             s, y = r["state"], r["label"]
+            if s not in (0, 1) or y not in (0, 1):
+                raise ValueError(
+                    "invalid label: state=%r label=%r (expected 0/1)" % (s, y))
             tp += (s == 1 and y == 1); fp += (s == 1 and y == 0)
             fn += (s == 0 and y == 1); tn += (s == 0 and y == 0)
             if not r["invoked"]:
@@ -103,13 +128,24 @@ def summarize(all_recs):
                 trans += 1
                 missed += (s == prev_state)
             prev_state, prev_lab = s, y
-    prec = tp / max(1, tp + fp)
-    rec = tp / max(1, tp + fn)
-    f1 = 2 * prec * rec / max(1e-9, prec + rec)
+    if tot == 0:
+        raise ValueError("empty replay: metric NOT AVAILABLE")
+    prec = tp / (tp + fp) if (tp + fp) else 0.0
+    rec = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+    free_prec = tn / (tn + fn) if (tn + fn) else 0.0
+    free_rec = tn / (tn + fp) if (tn + fp) else 0.0
+    free_f1 = (2 * free_prec * free_rec / (free_prec + free_rec)
+               if (free_prec + free_rec) else 0.0)
     return {
-        "n": tot, "invocations": inv, "avoided_frac": 1 - inv / max(1, tot),
+        "n": tot, "invocations": inv, "avoided_frac": 1 - inv / tot,
         "precision": prec, "recall": rec, "f1": f1,
-        "macro_f1": f1,  # binary task; macro noted for report
+        "free_precision": free_prec, "free_recall": free_rec,
+        "free_f1": free_f1,
+        "macro_f1": (free_f1 + f1) / 2.0,
+        "accuracy": (tp + tn) / tot,
+        "confusion_matrix": {"0": {"0": tn, "1": fp}, "1": {"0": fn, "1": tp}},
+        "support": {"0": tn + fp, "1": tp + fn},
         "state_flips": flips, "false_transitions": false_flips,
         "false_transition_rate": false_flips / max(1, flips),
         "retained": retained, "retained_wrong": retained_wrong,
