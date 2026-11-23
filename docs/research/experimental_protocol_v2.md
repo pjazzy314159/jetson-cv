@@ -1,4 +1,4 @@
-﻿# Experimental protocol v2 (frozen 2026-11-23)
+# Experimental protocol v2 (frozen 2026-11-23)
 
 ## Policies (identical inputs across policies; R1-R5)
 

@@ -1,4 +1,4 @@
-﻿# Ablation plan (reproducible; runner: `src/jetson_cv/replay/ablate.py`)
+# Ablation plan (reproducible; runner: `src/jetson_cv/replay/ablate.py`)
 
 ## Primary ablation table
 

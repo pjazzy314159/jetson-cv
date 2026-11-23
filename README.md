@@ -1,4 +1,4 @@
-﻿# Thesis â€” Resource-Constrained Edge AI for Parking Lot Management
+# Thesis â€” Resource-Constrained Edge AI for Parking Lot Management
 
 > **Working title:** *Resource-Constrained Edge AI for Real-Time Parking Lot Management on NVIDIA Jetson Nano*
 

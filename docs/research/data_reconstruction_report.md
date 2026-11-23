@@ -1,4 +1,4 @@
-﻿# Data reconstruction report (Phase 2 forensics, 2026-11-23)
+# Data reconstruction report (Phase 2 forensics, 2026-11-23)
 
 Scope: every per-observation source in the credit package + live Jetson artifacts.
 Method: streaming parsers, SHA-256, schema sampling. Originals untouched.
