@@ -49,3 +49,12 @@ def test_dashboard_prefers_verified_v3(client):
     html = client.get("/metrics").get_data(as_text=True)
     assert "CREDIT_FULL_RERUN_NANO_V3_VERIFIED" in html
     assert "0.9862" in html
+
+
+@pytest.mark.integration
+def test_dashboard_full_ci_displayed(client):
+    html = client.get("/metrics").get_data(as_text=True)
+    assert "full_test_policy_comparison.json" in html
+    assert "B2_vs_B0" in html
+    assert "paired 95% CI includes zero" in html
+    assert "NOT a" in html and "formal equivalence" in html

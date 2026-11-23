@@ -176,7 +176,41 @@ def metrics():
             if not fn.endswith(".json"):
                 continue
             d = _load_json(os.path.join(statdir, fn))
-            if not d or "estimate_a" not in d:
+            if not d:
+                continue
+            if "per_policy" in d:
+                rows = "".join(
+                    "<tr><td>%s</td><td>%s</td><td>[%s, %s]</td></tr>" % (
+                        p, _fmt(v["estimate_a"].get("macro_f1")),
+                        _fmt(v["ci_a"]["macro_f1"][0]),
+                        _fmt(v["ci_a"]["macro_f1"][1]))
+                    for p, v in sorted(d["per_policy"].items()))
+                prows = "".join(
+                    "<tr><td>%s</td><td>%s</td><td>[%s, %s]</td></tr>" % (
+                        k, _fmt(v["estimate_diff"].get("macro_f1")),
+                        _fmt(v["ci_diff"]["macro_f1"][0]),
+                        _fmt(v["ci_diff"]["macro_f1"][1]))
+                    for k, v in sorted(d.get("paired", {}).items()))
+                interp = "".join("<li><b>%s</b>: %s</li>" % (k, v)
+                                 for k, v in
+                                 sorted(d.get("interpretation", {}).items()))
+                cis.append("<h3>Uncertainty — full test (%s)</h3><p>%s; "
+                           "resampling unit: %s; n_boot=%s seed=%s; "
+                           "cluster ids verified: %s</p>"
+                           "<table border=1 cellpadding=6>"
+                           "<tr><th>policy</th><th>macro-F1</th>"
+                           "<th>95%% CI</th></tr>%s</table>"
+                           "<table border=1 cellpadding=6>"
+                           "<tr><th>contrast</th><th>macro diff</th>"
+                           "<th>95%% CI</th></tr>%s</table><ul>%s</ul>" % (
+                               fn, d.get("scope", "NOT AVAILABLE"),
+                               d.get("resampling_unit", "NOT AVAILABLE"),
+                               d.get("n_boot", "NOT AVAILABLE"),
+                               d.get("seed", "NOT AVAILABLE"),
+                               d.get("cluster_ids_verified", "NOT AVAILABLE"),
+                               rows, prows, interp))
+                continue
+            if "estimate_a" not in d:
                 continue
             rows = "".join(
                 "<tr><td>%s</td><td>%s</td><td>[%s, %s]</td></tr>" % (
