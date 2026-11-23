@@ -27,7 +27,10 @@ def percentile(sorted_samples, q):
 
 
 def summarize_latency(samples_ms, warmup=0):
-    steady = list(samples_ms)[warmup:]
+    samples = list(samples_ms)  # materialize once: generators are single-pass
+    if warmup < 0:
+        raise ValueError("warmup must be >= 0")
+    steady = samples[warmup:]
     if not steady:
         raise ValueError("no steady-state samples after warmup: NOT MEASURED")
     s = sorted(steady)
@@ -36,8 +39,8 @@ def summarize_latency(samples_ms, warmup=0):
     var = sum((x - mean) ** 2 for x in s) / n
     p50 = percentile(s, 50)
     return {
-        "n_total": len(list(samples_ms)),
-        "n_warmup_excluded": warmup,
+        "n_total": len(samples),
+        "n_warmup_excluded": min(warmup, len(samples)),
         "n_steady": n,
         "mean_ms": mean,
         "std_ms": var ** 0.5,
