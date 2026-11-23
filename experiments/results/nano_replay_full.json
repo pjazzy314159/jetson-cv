@@ -1,0 +1,115 @@
+{
+ "config": {
+  "period": 4,
+  "thr": 12.0,
+  "thr_hi": 14.0,
+  "thr_lo": 8.0,
+  "ns": 1,
+  "audit": 8,
+  "audit_init": 8,
+  "audit_min": 2,
+  "audit_max": 8
+ },
+ "policies": {
+  "B0": {
+   "n": 18982,
+   "invocations": 18982,
+   "avoided_frac": 0.0,
+   "precision": 0.9958569894123063,
+   "recall": 0.9869971865257395,
+   "f1": 0.9914072942524346,
+   "state_flips": 1675,
+   "false_transitions": 129,
+   "false_transition_rate": 0.07701492537313433,
+   "retained": 0,
+   "retained_wrong": 0,
+   "retained_wrong_rate": 0.0,
+   "labelled_transitions": 1598,
+   "missed_transitions": 52,
+   "missed_rate": 0.03254067584480601,
+   "stage_ms_total": {
+    "load": 21770.889282226562,
+    "signal": 2989.3410205841064,
+    "pre": 26200.299739837646,
+    "infer": 96466.85671806335,
+    "update": 232.25975036621094
+   },
+   "n_segments": 960
+  },
+  "B1": {
+   "n": 18982,
+   "invocations": 4928,
+   "avoided_frac": 0.7403856284901486,
+   "precision": 0.9497449619533406,
+   "recall": 0.8636605581324615,
+   "f1": 0.9046594982078854,
+   "state_flips": 1288,
+   "false_transitions": 924,
+   "false_transition_rate": 0.717391304347826,
+   "retained": 14054,
+   "retained_wrong": 2325,
+   "retained_wrong_rate": 0.16543332858972534,
+   "labelled_transitions": 1598,
+   "missed_transitions": 1234,
+   "missed_rate": 0.772215269086358,
+   "stage_ms_total": {
+    "load": 19556.90050125122,
+    "signal": 2029.916763305664,
+    "pre": 6880.879640579224,
+    "infer": 21248.015880584717,
+    "update": 148.040771484375
+   },
+   "n_segments": 960
+  },
+  "B2": {
+   "n": 18982,
+   "invocations": 9732,
+   "avoided_frac": 0.4873037614582236,
+   "precision": 0.9957812380148807,
+   "recall": 0.9871492662154969,
+   "f1": 0.9914464640293266,
+   "state_flips": 1650,
+   "false_transitions": 115,
+   "false_transition_rate": 0.0696969696969697,
+   "retained": 9250,
+   "retained_wrong": 84,
+   "retained_wrong_rate": 0.00908108108108108,
+   "labelled_transitions": 1598,
+   "missed_transitions": 63,
+   "missed_rate": 0.039424280350438046,
+   "stage_ms_total": {
+    "load": 20049.522638320923,
+    "signal": 2752.004861831665,
+    "pre": 14084.328651428223,
+    "infer": 42046.98824882507,
+    "update": 1673.5146045684814
+   },
+   "n_segments": 960
+  },
+  "P1": {
+   "n": 18982,
+   "invocations": 9715,
+   "avoided_frac": 0.48819934674955223,
+   "precision": 0.9950867495777675,
+   "recall": 0.9856284693179226,
+   "f1": 0.9903350269320396,
+   "state_flips": 1642,
+   "false_transitions": 118,
+   "false_transition_rate": 0.07186358099878197,
+   "retained": 9267,
+   "retained_wrong": 121,
+   "retained_wrong_rate": 0.013057084277543974,
+   "labelled_transitions": 1598,
+   "missed_transitions": 74,
+   "missed_rate": 0.04630788485607009,
+   "stage_ms_total": {
+    "load": 20330.684423446655,
+    "signal": 2912.60027885437,
+    "pre": 14252.291679382324,
+    "infer": 41984.91859436035,
+    "update": 2000.734567642212
+   },
+   "n_segments": 960
+  }
+ }
+}
