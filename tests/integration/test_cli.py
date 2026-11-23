@@ -59,13 +59,95 @@ def test_cli_recompute_reproduces_v3(tmp_path):
                    "--expected", os.path.join(
                        base, "experiments", "results",
                        "metrics_full_test.v3.json"),
-                   "--n-boot", "500",
+                   "--stats", os.path.join(
+                       base, "experiments", "statistics",
+                       "full_test_policy_comparison.json"),
                    "--outdir", str(tmp_path / "recomp")])
     assert rc == 0
     d = json.load(open(tmp_path / "recomp" / "recomputed.json",
                        encoding="utf-8"))
     assert all(c["pass"] for c in d["checks"])
     assert d["metrics"]["B2"]["macro_f1"] == pytest.approx(0.98621236, abs=1e-6)
+
+
+def _tampered_dump(base, tmp_path, name, fn):
+    import shutil
+    src = os.path.join(base, "experiments", "benchmarks", "jetson",
+                       "rerun_full_corrected.json")
+    dst = str(tmp_path / name)
+    shutil.copy(src, dst)
+    d = json.load(open(dst, encoding="utf-8"))
+    fn(d)
+    json.dump(d, open(dst, "w", encoding="utf-8"))
+    return dst
+
+
+def _recompute_args(base, tmp_path, dump):
+    return ["recompute", "--raw-dump", dump,
+            "--sequence-keys", os.path.join(
+                base, "experiments", "manifests",
+                "full_test_sequence_keys.json"),
+            "--manifest", os.path.join(
+                base, "reports", "device_audit", "raw",
+                "jetson_full_days.json"),
+            "--expected", os.path.join(
+                base, "experiments", "results",
+                "metrics_full_test.v3.json"),
+            "--n-boot", "200",
+            "--outdir", str(tmp_path / "out")]
+
+
+@pytest.mark.integration
+def test_cli_recompute_catches_invocation_tamper(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def tamper(d):
+        d["policies"]["B2"][0][0][2] = 1 - d["policies"]["B2"][0][0][2]
+    dump = _tampered_dump(base, tmp_path, "t1.json", tamper)
+    assert cli_main(_recompute_args(base, tmp_path, dump)) == 1
+
+
+@pytest.mark.integration
+def test_cli_recompute_catches_label_tamper(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def tamper(d):
+        lab, st, inv = d["policies"]["P1"][5][3]
+        d["policies"]["P1"][5][3] = [1 - lab, st, inv]
+    dump = _tampered_dump(base, tmp_path, "t2.json", tamper)
+    assert cli_main(_recompute_args(base, tmp_path, dump)) == 1
+
+
+@pytest.mark.integration
+def test_cli_recompute_catches_reorder(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def tamper(d):
+        for pol in d["policies"]:
+            d["policies"][pol] = d["policies"][pol][::-1]
+    dump = _tampered_dump(base, tmp_path, "t3.json", tamper)
+    assert cli_main(_recompute_args(base, tmp_path, dump)) == 1
+
+
+@pytest.mark.integration
+def test_cli_recompute_catches_missing_sequence(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def tamper(d):
+        for pol in d["policies"]:
+            d["policies"][pol] = d["policies"][pol][1:]
+    dump = _tampered_dump(base, tmp_path, "t4.json", tamper)
+    assert cli_main(_recompute_args(base, tmp_path, dump)) == 1
+
+
+@pytest.mark.integration
+def test_cli_recompute_catches_provenance_tamper(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+
+    def tamper(d):
+        d["provenance"]["weights_sha256"] = "0" * 64
+    dump = _tampered_dump(base, tmp_path, "t5.json", tamper)
+    assert cli_main(_recompute_args(base, tmp_path, dump)) == 1
 
 
 @pytest.mark.integration

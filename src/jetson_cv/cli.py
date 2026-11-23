@@ -130,6 +130,16 @@ def cmd_recompute(args):
     """Reaggregate persisted per-observation evidence; verify against v3."""
     from jetson_cv.metrics.statistics import paired_cluster_bootstrap
 
+    try:
+        return _cmd_recompute_inner(args)
+    except ValueError as e:
+        print("FAIL validation: %s" % e)
+        return 1
+
+
+def _cmd_recompute_inner(args):
+    from jetson_cv.metrics.statistics import paired_cluster_bootstrap
+
     dump = json.load(open(args.raw_dump, encoding="utf-8"))
     keys = json.load(open(args.sequence_keys, encoding="utf-8"))
     seqkeys = keys["sequence_keys"] if isinstance(keys, dict) else keys
@@ -181,6 +191,13 @@ def cmd_recompute(args):
         clusters[pol] = cc
     check("n_obs_18982", all(m["n"] == 18982 for m in metrics.values()),
           {p: m["n"] for p, m in metrics.items()})
+    INT_FIELDS = ("n", "invocations", "state_flips", "false_transitions",
+                  "retained", "retained_wrong", "labelled_transitions",
+                  "missed_transitions")
+    FLOAT_FIELDS = ("avoided_frac", "precision", "recall", "f1",
+                    "free_precision", "free_recall", "free_f1", "macro_f1",
+                    "accuracy", "false_transition_rate",
+                    "retained_wrong_rate", "missed_rate")
     paired = {}
     for cand in ("B2", "P1", "B1"):
         paired[cand + "_vs_B0"] = paired_cluster_bootstrap(
@@ -192,21 +209,71 @@ def cmd_recompute(args):
     os.makedirs(args.outdir, exist_ok=True)
     out = {"checks": checks,
            "metrics": metrics,
-           "paired_B2_B0_macro_diff":
-               paired["B2_vs_B0"]["estimate_diff_a_minus_b"]["macro_f1"],
-           "paired_B2_B0_macro_ci":
-               paired["B2_vs_B0"]["ci_diff_a_minus_b"]["macro_f1"]}
+           "tolerance": {"float_abs": args.tolerance, "int": "exact",
+                         "note": "deterministic recompute with fixed seed; "
+                                 "tolerance guards float summation order only"},
+           "paired": {k: {"estimate_diff": v["estimate_diff_a_minus_b"],
+                           "ci_diff": v["ci_diff_a_minus_b"]}
+                      for k, v in paired.items()}}
     json.dump(out, open(os.path.join(args.outdir, "recomputed.json"),
                         "w", encoding="utf-8"), indent=1)
     if args.expected:
         exp = json.load(open(args.expected, encoding="utf-8"))
-        for pol, m in metrics.items():
-            for k in ("macro_f1", "f1", "accuracy"):
-                a, b = m[k], exp["policies"][pol][k]
-                check("v3_match_%s_%s" % (pol, k),
-                      abs(a - b) <= args.tolerance, "%r vs %r" % (a, b))
+        for pol, m in sorted(metrics.items()):
+            em = exp["policies"][pol]
+            for k in INT_FIELDS:
+                check("v3_%s_%s_exact" % (pol, k), m[k] == em[k],
+                      "%r vs %r" % (m[k], em[k]))
+            for k in FLOAT_FIELDS:
+                check("v3_%s_%s_tol" % (pol, k),
+                      abs(m[k] - em[k]) <= args.tolerance,
+                      "%r vs %r" % (m[k], em[k]))
+            check("v3_%s_confusion_exact" % pol,
+                  m["confusion_matrix"] == em["confusion_matrix"],
+                  json.dumps(m["confusion_matrix"]))
+            check("v3_%s_support_exact" % pol,
+                  m["support"] == em["support"], json.dumps(m["support"]))
+        eprov, dprov = exp.get("provenance", {}), dump.get("provenance", {})
+        for k in ("weights_sha256", "run_utc_start", "manifest_n_spaces"):
+            check("prov_%s" % k, eprov.get(k) == dprov.get(k),
+                  "%r vs %r" % (eprov.get(k), dprov.get(k)))
+        check("prov_config", eprov.get("config") == dprov.get("config"), "equal?")
+        for ck, ev in sorted(exp.get("paired_cluster_bootstrap", {}).items()):
+            got = paired.get(ck)
+            if got is None or args.n_boot != 10000 or args.seed != 20261123:
+                check("paired_%s_skipped" % ck, True,
+                      "benchmark n_boot/seed differ from v3 record")
+                continue
+            for mk in ("macro_f1", "occupied_f1", "accuracy"):
+                a = got["estimate_diff_a_minus_b"][mk]
+                b = ev["estimate_diff_a_minus_b"][mk]
+                check("paired_%s_%s_diff" % (ck, mk), abs(a - b) <= 1e-9,
+                      "%r vs %r" % (a, b))
+                ca = got["ci_diff_a_minus_b"][mk]
+                cb = ev["ci_diff_a_minus_b"][mk]
+                check("paired_%s_%s_ci" % (ck, mk),
+                      all(abs(x - y) <= 1e-9 for x, y in zip(ca, cb)),
+                      "%r vs %r" % (ca, cb))
+    if args.stats:
+        st = json.load(open(args.stats, encoding="utf-8"))
+        for pol, pent in sorted(st.get("per_policy", {}).items()):
+            for mk in ("macro_f1", "occupied_f1", "accuracy", "free_f1"):
+                a = paired_stats_single(clusters[pol], mk, args)
+                b = pent["estimate_a"][mk]
+                check("stats_%s_%s" % (pol, mk), abs(a - b) <= 1e-9,
+                      "%r vs %r" % (a, b))
     print("wrote %s/recomputed.json" % args.outdir)
     return 0 if all(ok_all) else 1
+
+
+def paired_stats_single(cluster_counts, metric, args):
+    """Single-policy bootstrap point estimate (fixed 10k/seed20261123 to match
+    the published statistics artifact, independent of --n-boot)."""
+    from jetson_cv.metrics.statistics import paired_cluster_bootstrap
+    r = paired_cluster_bootstrap(
+        cluster_counts, metrics=(metric,), n_boot=10000, seed=20261123,
+        resampling_unit="parking-space sequence")
+    return r["estimate_a"][metric]
 
 
 def cmd_report(args):
@@ -281,6 +348,7 @@ def main(argv=None):
     p.add_argument("--sequence-keys", required=True)
     p.add_argument("--manifest", default=None)
     p.add_argument("--expected", default=None)
+    p.add_argument("--stats", default=None)
     p.add_argument("--tolerance", type=float, default=1e-9)
     p.add_argument("--n-boot", type=int, default=10000)
     p.add_argument("--seed", type=int, default=20261123)
