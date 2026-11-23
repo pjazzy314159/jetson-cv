@@ -1,4 +1,4 @@
-# Thesis â€” Resource-Constrained Edge AI for Parking Lot Management
+# Thesis — Resource-Constrained Edge AI for Parking Lot Management
 
 > **Working title:** *Resource-Constrained Edge AI for Real-Time Parking Lot Management on NVIDIA Jetson Nano*
 
@@ -69,15 +69,15 @@ The contribution is therefore evaluated at the **application level**, combining:
 
 The key question becomes:
 
-> **How far can a complete modern AI parking-management pipeline be pushed on severely constrained edge hardware, and what accuracyâ€“performanceâ€“resource trade-offs emerge?**
+> **How far can a complete modern AI parking-management pipeline be pushed on severely constrained edge hardware, and what accuracy–performance–resource trade-offs emerge?**
 
 ---
 
-# 3. Research Foundation â€” MetaPKLot
+# 3. Research Foundation — MetaPKLot
 
 A major update to the thesis direction is the discovery of:
 
-**MetaPKLot â€” New Challenges and Protocols for Vision-Based Parking Lot Management**
+**MetaPKLot — New Challenges and Protocols for Vision-Based Parking Lot Management**
 
 Published in *Neural Computing and Applications* on **29 August 2026**.
 
@@ -112,13 +112,13 @@ Estimate how long a vehicle remains parked.
 
 ```text
 Vehicle #17
-    â†“
+    ↓
 Parking Slot #42
-    â†“
+    ↓
 Parking started: 14:32
-    â†“
+    ↓
 Parking ended: 16:47
-    â†“
+    ↓
 Dwell time: 2 h 15 min
 ```
 
@@ -163,14 +163,14 @@ For example:
 
 ```text
 PKLot + CNRPark-EXT
-          â”‚
-          â–¼
+          │
+          ▼
        Training
-          â”‚
-          â–¼
+          │
+          ▼
         PLds
-          â”‚
-          â–¼
+          │
+          ▼
         Testing
 ```
 
@@ -186,7 +186,7 @@ That is substantially more useful than randomly splitting frames from the same p
 
 # 5. Dataset Strategy
 
-## Primary â€” MetaPKLot
+## Primary — MetaPKLot
 
 MetaPKLot is the preferred benchmark because its three challenges directly correspond to the intended thesis functionality.
 
@@ -198,21 +198,21 @@ The MetaPKLot paper states that **PLds images need to be requested from the orig
 
 ```text
 Contact MetaPKLot authors / dataset owners
-                  â”‚
-                  â–¼
+                  │
+                  ▼
        Confirm academic access
-                  â”‚
-        â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-        â–¼                   â–¼
+                  │
+        ┌─────────┴─────────┐
+        ▼                   ▼
      Approved          Not available
-        â”‚                   â”‚
-        â–¼                   â–¼
+        │                   │
+        ▼                   ▼
    MetaPKLot          Fallback dataset
 ```
 
 ---
 
-## Fallback â€” UFPR-ALPR
+## Fallback — UFPR-ALPR
 
 Dataset:
 
@@ -240,58 +240,58 @@ Therefore:
 
 ```text
                          PARKING SCENE
-                              â”‚
-                              â–¼
-                     â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                     â”‚  CSI Camera     â”‚
-                     â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â”‚
-                              â–¼
-                     â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                     â”‚ Vehicle         â”‚
-                     â”‚ Detection       â”‚
-                     â”‚ YOLOv5n         â”‚
-                     â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â”‚
-                              â–¼
-                     â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                     â”‚ Multi-Object    â”‚
-                     â”‚ Tracking        â”‚
-                     â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â”‚
-                              â–¼
-                   â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                   â”‚ Parking-Space       â”‚
-                   â”‚ Association         â”‚
-                   â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â”‚
-                 â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                 â–¼                         â–¼
-        â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”       â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-        â”‚ Occupancy       â”‚       â”‚ Vehicle State   â”‚
-        â”‚ Recognition     â”‚       â”‚ & Identity      â”‚
-        â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜       â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                 â”‚                         â”‚
-                 â”‚                         â–¼
-                 â”‚                  â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                 â”‚                  â”‚ Dwell-Time      â”‚
-                 â”‚                  â”‚ Estimation      â”‚
-                 â”‚                  â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                 â”‚                           â”‚
-                 â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â–¼
-                     â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                     â”‚ Event Detection â”‚
-                     â””â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                              â”‚
-                    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-                    â–¼                   â–¼
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │  CSI Camera     │
+                     └────────┬────────┘
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │ Vehicle         │
+                     │ Detection       │
+                     │ YOLOv5n         │
+                     └────────┬────────┘
+                              │
+                              ▼
+                     ┌─────────────────┐
+                     │ Multi-Object    │
+                     │ Tracking        │
+                     └────────┬────────┘
+                              │
+                              ▼
+                   ┌─────────────────────┐
+                   │ Parking-Space       │
+                   │ Association         │
+                   └──────────┬──────────┘
+                              │
+                 ┌────────────┴────────────┐
+                 ▼                         ▼
+        ┌─────────────────┐       ┌─────────────────┐
+        │ Occupancy       │       │ Vehicle State   │
+        │ Recognition     │       │ & Identity      │
+        └────────┬────────┘       └────────┬────────┘
+                 │                         │
+                 │                         ▼
+                 │                  ┌─────────────────┐
+                 │                  │ Dwell-Time      │
+                 │                  │ Estimation      │
+                 │                  └────────┬────────┘
+                 │                           │
+                 └────────────┬──────────────┘
+                              ▼
+                     ┌─────────────────┐
+                     │ Event Detection │
+                     └────────┬────────┘
+                              │
+                    ┌─────────┴─────────┐
+                    ▼                   ▼
                  Normal              Anomaly
 ```
 
 ---
 
-# 7. Component 1 â€” Vehicle Detection
+# 7. Component 1 — Vehicle Detection
 
 ## Main Candidate: YOLOv5n
 
@@ -317,15 +317,15 @@ Instead, the comparison should be empirical:
 
 ```text
 Accuracy
-    Ã—
+    ×
 Latency
-    Ã—
+    ×
 FPS
-    Ã—
+    ×
 Memory
-    Ã—
+    ×
 Power
-    Ã—
+    ×
 Parking performance
 ```
 
@@ -337,14 +337,14 @@ The intended deployment path is:
 
 ```text
 YOLOv5n
-   â”‚
-   â–¼
+   │
+   ▼
 ONNX
-   â”‚
-   â–¼
+   │
+   ▼
 TensorRT
-   â”‚
-   â–¼
+   │
+   ▼
 NVIDIA Jetson Nano
 ```
 
@@ -380,18 +380,18 @@ The useful question is:
 
 ---
 
-# 10. Component 2 â€” Multi-Object Tracking
+# 10. Component 2 — Multi-Object Tracking
 
 Object detection provides frame-level detections.
 
 Tracking converts these detections into persistent identities.
 
 ```text
-Frame 001 â†’ Car â†’ ID 17
-Frame 002 â†’ Car â†’ ID 17
-Frame 003 â†’ Car â†’ ID 17
+Frame 001 → Car → ID 17
+Frame 002 → Car → ID 17
+Frame 003 → Car → ID 17
 ...
-Frame 500 â†’ Car â†’ ID 17
+Frame 500 → Car → ID 17
 ```
 
 A lightweight tracker such as **ByteTrack** is a candidate.
@@ -412,14 +412,14 @@ Final tracker selection should consider:
 
 ---
 
-# 11. Component 3 â€” Parking-Space Association
+# 11. Component 3 — Parking-Space Association
 
 The system associates each tracked vehicle with a parking space.
 
 ```text
 Vehicle #17
-     â”‚
-     â–¼
+     │
+     ▼
 Parking Slot #42
 ```
 
@@ -437,7 +437,7 @@ This converts object-level perception into a parking-management state.
 
 ---
 
-# 12. Component 4 â€” Temporal Vehicle State
+# 12. Component 4 — Temporal Vehicle State
 
 The system maintains a persistent state for each relevant vehicle.
 
@@ -477,13 +477,13 @@ to:
 
 ---
 
-# 13. Component 5 â€” Parking Dwell Time
+# 13. Component 5 — Parking Dwell Time
 
 Dwell time is one of the central research components.
 
 ```text
 Dwell time =
-Leaving time âˆ’ Parking start time
+Leaving time − Parking start time
 ```
 
 ### Evaluation
@@ -506,7 +506,7 @@ Error:         3 min
 
 ---
 
-# 14. Component 6 â€” Event Detection
+# 14. Component 6 — Event Detection
 
 Temporal vehicle states can be converted into structured parking events.
 
@@ -540,16 +540,16 @@ If the core pipeline is completed early, a host-side reasoning layer can be adde
 
 ```text
              JETSON NANO
-                  â”‚
-                  â”‚ Structured events
-                  â–¼
+                  │
+                  │ Structured events
+                  ▼
                HOST PC
-                  â”‚
-                  â–¼
+                  │
+                  ▼
              LLM / Agents
-                  â”‚
-          â”Œâ”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”
-          â–¼       â–¼        â–¼
+                  │
+          ┌───────┼────────┐
+          ▼       ▼        ▼
        Reasoning Monitoring Alert
 ```
 
@@ -645,41 +645,41 @@ The thesis should ultimately produce an application-level trade-off rather than 
 
 ```text
                  ACCURACY
-                    â”‚
-                    â–¼
-             â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-             â”‚ Detection   â”‚
-             â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-                    â”‚
-                    â–¼
-             â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-             â”‚ Tracking    â”‚
-             â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-                    â”‚
-                    â–¼
-             â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-             â”‚ Occupancy   â”‚
-             â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-                    â”‚
-                    â–¼
-             â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-             â”‚ Dwell Time  â”‚
-             â””â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜
-                    â”‚
-                    â–¼
-          â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-          â”‚ Edge Constraints    â”‚
-          â”‚                     â”‚
-          â”‚ FPS                 â”‚
-          â”‚ Latency             â”‚
-          â”‚ Memory              â”‚
-          â”‚ Power               â”‚
-          â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Detection   │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Tracking    │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Occupancy   │
+             └──────┬──────┘
+                    │
+                    ▼
+             ┌─────────────┐
+             │ Dwell Time  │
+             └──────┬──────┘
+                    │
+                    ▼
+          ┌─────────────────────┐
+          │ Edge Constraints    │
+          │                     │
+          │ FPS                 │
+          │ Latency             │
+          │ Memory              │
+          │ Power               │
+          └─────────────────────┘
 ```
 
 The goal is to identify:
 
-> **The most suitable accuracyâ€“performanceâ€“resource configuration for practical parking management on Jetson Nano.**
+> **The most suitable accuracy–performance–resource configuration for practical parking management on Jetson Nano.**
 
 ---
 
@@ -738,15 +738,15 @@ The system-design relationship is:
 
 ```text
 Camera placement
-       â†“
+       ↓
 Image quality
-       â†“
+       ↓
 Detection
-       â†“
+       ↓
 Tracking
-       â†“
+       ↓
 Parking association
-       â†“
+       ↓
 Dwell-time estimation
 ```
 
@@ -782,7 +782,7 @@ Example:
 Training:
 PKLot + CNRPark-EXT
 
-        â†“
+        ↓
 
 Testing:
 PLds
@@ -794,7 +794,7 @@ Then rotate the datasets:
 Training:
 PKLot + PLds
 
-        â†“
+        ↓
 
 Testing:
 CNRPark-EXT
@@ -810,7 +810,7 @@ This evaluates whether the learned parking-management representation is robust t
 
 ---
 
-# 22. Optional Advanced Experiment â€” Adaptive Inference
+# 22. Optional Advanced Experiment — Adaptive Inference
 
 If the core pipeline is completed early, an additional edge-optimization experiment can be introduced.
 
@@ -818,7 +818,7 @@ Instead of processing every frame at a fixed rate:
 
 ```text
 Low activity
-    â†“
+    ↓
 Lower inference rate
 ```
 
@@ -826,7 +826,7 @@ while:
 
 ```text
 Vehicle / event activity
-    â†“
+    ↓
 Higher inference rate
 ```
 
@@ -834,13 +834,13 @@ Example:
 
 ```text
 No activity
-    â†’ 5 FPS
+    → 5 FPS
 
 Vehicle entering
-    â†’ 15 FPS
+    → 15 FPS
 
 Multiple vehicles / event
-    â†’ Higher rate
+    → Higher rate
 ```
 
 Compare:
@@ -866,27 +866,27 @@ This remains optional and should not be required for the thesis to be complete.
 
 # 23. Research Questions
 
-### RQ1 â€” Detection and Resource Trade-off
+### RQ1 — Detection and Resource Trade-off
 
-> **Which lightweight object-detection configuration provides a suitable accuracyâ€“latencyâ€“resource trade-off for vehicle perception on Jetson Nano?**
+> **Which lightweight object-detection configuration provides a suitable accuracy–latency–resource trade-off for vehicle perception on Jetson Nano?**
 
-### RQ2 â€” Parking Occupancy
+### RQ2 — Parking Occupancy
 
 > **How reliably can vehicle perception and parking-space information be converted into parking occupancy states on a constrained edge device?**
 
-### RQ3 â€” Temporal Parking Intelligence
+### RQ3 — Temporal Parking Intelligence
 
 > **How accurately can the system maintain vehicle identity and estimate parking dwell time over time?**
 
-### RQ4 â€” Generalization
+### RQ4 — Generalization
 
 > **How well does the system generalize to previously unseen parking environments?**
 
-### RQ5 â€” Edge Limitations
+### RQ5 — Edge Limitations
 
 > **What are the practical computational limitations of Jetson Nano for this parking-management workload?**
 
-### Optional RQ6 â€” Efficient Inference
+### Optional RQ6 — Efficient Inference
 
 > **Can adaptive inference reduce computational cost while maintaining acceptable parking-management accuracy?**
 
@@ -900,13 +900,13 @@ The thesis is expected to contribute:
 
 ```text
 Detection
-    â†“
+    ↓
 Tracking
-    â†“
+    ↓
 Occupancy
-    â†“
+    ↓
 Dwell Time
-    â†“
+    ↓
 Events
 ```
 
@@ -969,35 +969,35 @@ The thesis should remain complete even without the optional components.
 
 ```text
                  MetaPKLot
-                     â”‚
-                     â–¼
+                     │
+                     ▼
               Parking Dataset
-                     â”‚
-                     â–¼
+                     │
+                     ▼
                  YOLOv5n
-                     â”‚
-                     â–¼
+                     │
+                     ▼
              Multi-Object Tracking
-                     â”‚
-                     â–¼
+                     │
+                     ▼
             Parking-Space Association
-                     â”‚
-                     â–¼
+                     │
+                     ▼
                  Occupancy
-                     â”‚
-                     â–¼
+                     │
+                     ▼
              Temporal Vehicle State
-                     â”‚
-                     â–¼
+                     │
+                     ▼
              Dwell-Time Estimation
-                     â”‚
-                     â–¼
+                     │
+                     ▼
                 Event Layer
-                     â”‚
-                     â–¼
+                     │
+                     ▼
               Jetson Nano
-                     â”‚
-                     â–¼
+                     │
+                     ▼
        Accuracy / FPS / Latency /
        Memory / Power Evaluation
 ```
@@ -1058,7 +1058,7 @@ Hardware/resource analysis
 4. Map the three MetaPKLot challenges to the proposed pipeline.
 5. Prepare the updated background study.
 6. Establish the YOLOv5n baseline.
-7. Verify YOLOv5n â†’ ONNX â†’ TensorRT deployment on Jetson Nano.
+7. Verify YOLOv5n → ONNX → TensorRT deployment on Jetson Nano.
 8. Integrate lightweight multi-object tracking.
 9. Implement parking-space association.
 10. Implement persistent vehicle state.
@@ -1077,7 +1077,7 @@ Hardware/resource analysis
 
 ## MetaPKLot
 
-**MetaPKLot â€” New Challenges and Protocols for Vision-Based Parking Lot Management**
+**MetaPKLot — New Challenges and Protocols for Vision-Based Parking Lot Management**
 
 *Neural Computing and Applications*, 2026.
 
@@ -1155,12 +1155,14 @@ Then open `http://127.0.0.1:5000`.
 
 ## Research focus and scope
 
+Primary research contribution: **change-triggered temporal inference for parking-slot occupancy monitoring on resource-constrained edge hardware**.
+
 - PRIMARY (this workbench): change-triggered temporal inference for parking-slot occupancy on constrained edge hardware. Implemented: occupancy replay evaluation (vendored B0/B1/B2/P1 harness),
   occupancy/detection/dwell/benchmark metric library with golden tests,
   run-record schema, Flask dashboard with honest NOT MEASURED / NOT AVAILABLE /
   NOT VERIFIED states, CSV/JSON/Markdown export.
 - VERIFIED (Nano rerun 2026-11-23): full CNR-EXT test B2 macro-F1 0.9862 =
-  B0 0.9862 (paired diff CI includes 0) at 48.7% fewer invocations; P1 0.9844;
+  B0 0.9862 (paired diff CI includes 0; descriptive only, not an equivalence claim) at 48.7% fewer invocations; P1 0.9844;
   classifier 5.57 ms p50, trigger 0.074 ms p50 (component scope).
 - Measured: CNRPark-EXT + PKLot change-triggered occupancy replays (credit
   package, provenance in `experiments/manifests/runs.json`). Old credit-table
@@ -1169,9 +1171,7 @@ Then open `http://127.0.0.1:5000`.
   remains NOT VERIFIED; pilot B0 recomputed exactly: macro 0.9833, acc 0.9869.
   See `experiments/results/*.v2.json` (relabeled) and `*.v3.json` (Nano rerun). Jetson Nano e2e latency p50 7.55 ms;
   raw TensorRT trace as NOT VERIFIED evidence.
-- BLOCKED: detection/tracking/dwell/spot-extraction accuracy (no licensed
-  labels in repo); MetaPKLot baseline transcription (paper located, numbers
-  pending); PLds LODO fold (needs author access).
+- AUXILIARY / BLOCKED / FUTURE (not implemented as a system; do not present the pipeline diagram as built): YOLOv5n/v8n detection comparison (auxiliary experiment only); vehicle tracking, dwell-time estimation, parking-spot extraction, edge/host LLM reasoning (no licensed ground truth in repo). MetaPKLot LODO evaluation BLOCKED (PLds needs author access; our baseline rows are secondary extractions).
 - Future work: adaptive inference, edge/host split, YOLOv5n/v8n Nano comparison
   (ultralytics/torchvision missing on device).
 

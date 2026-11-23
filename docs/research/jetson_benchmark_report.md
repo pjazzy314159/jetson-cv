@@ -36,3 +36,14 @@ Raw samples: `experiments/benchmarks/jetson/bench_components.json`
   historical tegrastats log was not re-measured in this pass).
 - Classifier QPS (~179 from median) is NOT system FPS.
 - TensorRT engine rows (`work_opt_*`, ~1 ms trace) remain NOT VERIFIED.
+
+## Grouping sensitivity (accuracy CIs, same rerun)
+
+Primary: parking-space sequence (n=960). B2-B0 macro-F1 diff +0.00006,
+95% CI [-0.00086, +0.00104] (includes 0; descriptive only).
+
+Sensitivity: camera-level (n=9, EXPLORATORY - too few groups for
+inference) CI [-0.00058, +0.00078]; camera-day (n=27) CI [-0.00056,
++0.00073]. Both include 0, consistent with the primary result.
+960 spaces are NOT claimed as 960 independent environments.
+Source: `experiments/statistics/full_test_grouping_sensitivity.json`.
