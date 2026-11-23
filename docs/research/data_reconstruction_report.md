@@ -58,10 +58,16 @@ Method: streaming parsers, SHA-256, schema sampling. Originals untouched.
 - Rerun path for full CNR-EXT gated (crops + model + scripts all on-device):
   COMPLETED 2026-11-23 — `experiments/benchmarks/jetson/rerun_full_corrected.json` (960 seqs x4 policies, 18,982 obs), aggregates in `experiments/results/metrics_full_test.v3.json`, sequence keys in `experiments/manifests/full_test_sequence_keys.json`, provenance in `experiments/manifests/rerun_provenance.json`. Archival limitation preserved: the ORIGINAL credit files still lack these records.
 
-## Missing-field list (blockers)
+## Missing-field list (archival limitations vs active blockers)
 
-1. Per-obs labels for full-test gated replay (absent from decisions files).
-2. PKLot patch images + label manifests (absent everywhere accessible).
-3. PLds access (author request needed; LODO fold incomplete).
-4. Engine build provenance for `work_opt_*.engine` (config/command unknown).
+1. Per-obs labels for full-test gated replay were absent from the ORIGINAL
+   credit-archive decisions files (archival limitation, preserved above).
+   RESOLVED for CNRPark-EXT by the completed 2026-11-23 Jetson rerun, which
+   reconstructed and persisted them (raw dump + v3 + sequence keys +
+   provenance) — not an active blocker for the full-test result.
+2. PKLot patch images + label manifests (absent everywhere accessible) —
+   genuinely BLOCKED; transfer stays historical occupied-F1 only.
+3. PLds access (author request needed; LODO fold incomplete) — genuinely BLOCKED.
+4. Engine build provenance for `work_opt_*.engine` (config/command unknown) —
+   genuinely BLOCKED; TensorRT rows stay NOT VERIFIED.
 
