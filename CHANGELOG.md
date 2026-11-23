@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (branch `research/phase2-final-lock`)
+
+- Evidence states reconciled: MetaPKLot/Kim rows marked SECONDARY_EXTRACTION_RECORDED with table/page refs; duplicate placeholder rows removed; unverified mechanics quarantined.
+- Recompute CLI verifies every v3 metric field, provenance, paired CIs and stats artifact within documented tolerance; 5 tamper regression tests.
+- Quality accounting corrected to 84 passed (44 unit + 40 integration), verified from JUnit; consistency gate (stale phrases, counts, cross-file numbers) runs in-suite.
+- Encoding repair: cp1252/latin-1 mojibake removed from docs; all non-ASCII verified legitimate.
+
 ## Unreleased (branch `research/phase2-closure-20261123`)
 
 - Provenance closure: every rerun input hash-pinned (model, manifest,
