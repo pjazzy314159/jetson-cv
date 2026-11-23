@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (branch `research/phase2-closure-20261123`)
+
+- Provenance closure: every rerun input hash-pinned (model, manifest,
+  config, pipeline code, crop inventory); 960 sequence keys + order hash;
+  manifest timestamps corrected to measured run start; runner bytes match.
+- Statistics: paired bootstrap verifies cluster identities; camera (n=9,
+  exploratory) and camera-day (n=27) sensitivity agree with primary result;
+  equivalence claims explicitly withheld (no pre-specified margin).
+- CLI `recompute` reproduces v3 from the raw dump within tolerance.
+- Dashboard shows full-test CIs with descriptive (non-equivalence) reading.
+- Citations: Kim official title/authors; unverified mechanism claims quarantined;
+  MetaPKLot rows carry table/page refs as secondary extraction.
+
 ## Unreleased (branch `research/consolidation-20261123`)
 
 - bench: VERIFIED Nano full-test rerun (18,982 obs x4 policies, frozen config,
