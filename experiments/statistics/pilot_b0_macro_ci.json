@@ -1,0 +1,33 @@
+{
+ "n_clusters": 98,
+ "n_boot": 10000,
+ "seed": 20261123,
+ "alpha": 0.05,
+ "resampling_unit": "parking-space sequence",
+ "estimate_a": {
+  "macro_f1": 0.9832575972385751,
+  "occupied_f1": 0.991049051199427,
+  "accuracy": 0.9868835257082896,
+  "free_f1": 0.9754661432777233
+ },
+ "ci_a": {
+  "macro_f1": [
+   0.9712222191100915,
+   0.9924878110400086
+  ],
+  "occupied_f1": [
+   0.9845806865471768,
+   0.9960840853185858
+  ],
+  "accuracy": [
+   0.9774278215223097,
+   0.9942287513116475
+  ],
+  "free_f1": [
+   0.9577457344489771,
+   0.989010989010989
+  ]
+ },
+ "scope": "pilot B0 always-on, CNRPark-EXT 2016-01-18 2-camera subset, 1906 obs; states = classifier predictions",
+ "provenance": "preds_laptop.jsonl sha 0c004f5b31d7416a (first 16); fixed seed 20261123"
+}
