@@ -1160,8 +1160,12 @@ Then open `http://127.0.0.1:5000`.
   run-record schema, Flask dashboard with honest NOT MEASURED / NOT AVAILABLE /
   NOT VERIFIED states, CSV/JSON/Markdown export.
 - Measured: CNRPark-EXT + PKLot change-triggered occupancy replays (credit
-  package, provenance in `experiments/manifests/runs.json`); Jetson Nano e2e
-  latency percentiles; raw TensorRT trace as NOT VERIFIED evidence.
+  package, provenance in `experiments/manifests/runs.json`). Occupied-class F1:
+  B2 0.9912 vs always-on 0.9914 (full CNR-EXT), transfer 0.9345 (PKLot).
+  TRUE binary Macro-F1 is NOT VERIFIED for gated policies (per-observation
+  labels unavailable); pilot B0 recomputed exactly: macro 0.9833, acc 0.9869.
+  See `experiments/results/*.v2.json`. Jetson Nano e2e latency p50 7.55 ms;
+  raw TensorRT trace as NOT VERIFIED evidence.
 - BLOCKED: detection/tracking/dwell/spot-extraction accuracy (no licensed
   labels in repo); MetaPKLot baseline transcription (paper located, numbers
   pending); PLds LODO fold (needs author access).

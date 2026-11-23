@@ -1,1 +1,160 @@
-{"runs": [{"artifact": "metrics_full_test.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "CNRPark-EXT", "device": "laptop-RTX2060-PyTorch", "notes": "18,982 observations; B2 F1 0.9912 vs B0 0.9914 with 50.9% fewer invocations (per credit README; verify against file)", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_full_test.json; original manifest MANIFEST.csv in credit package", "run_id": "CREDIT_CNREXT_FULL_REPLAY", "split": "day-separated val/test per frozen rules R1-R5", "status": "measured", "task": "occupancy"}, {"artifact": "metrics_pklot_T1.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "PKLot", "device": "laptop-RTX2060-PyTorch", "notes": "Transfer test T1: model trained on CNR-EXT, replayed on PKLot without retraining", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T1.json", "run_id": "CREDIT_PKLOT_T1_TRANSFER", "split": "PKLot day-separated", "status": "measured", "task": "occupancy"}, {"artifact": "metrics_pklot_T2a.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "PKLot", "device": "laptop-RTX2060-PyTorch", "notes": "Transfer test T2a variant", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T2a.json", "run_id": "CREDIT_PKLOT_T2A", "split": "PKLot day-separated", "status": "measured", "task": "occupancy"}, {"artifact": "metrics_pklot_T2b.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "PKLot", "device": "laptop-RTX2060-PyTorch", "notes": "Transfer test T2b variant", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T2b.json", "run_id": "CREDIT_PKLOT_T2B", "split": "PKLot day-separated", "status": "measured", "task": "occupancy"}, {"artifact": "metrics_test.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "CNRPark-EXT-subset", "device": "laptop-RTX2060-PyTorch", "notes": "Small-scale pilot replay (subset.json manifest)", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_test.json", "run_id": "CREDIT_PILOT_SUBSET", "split": "subset", "status": "measured", "task": "occupancy"}, {"artifact": "nano_replay_full.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "CNRPark-EXT", "device": "jetson-nano-A02", "notes": "On-device replay parity check vs laptop (see preds_nano.jsonl in credit package)", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/nano_replay_full.json", "run_id": "CREDIT_NANO_REPLAY_FULL", "split": "day-separated", "status": "measured", "task": "occupancy"}, {"artifact": "e2e_latency.json", "created_utc": "2026-10-16T00:00:00Z", "dataset": "N/A-benchmark", "device": "jetson-nano-A02", "notes": "End-to-end per-spot latency percentiles (pre 1.97ms / inf 5.61ms / e2e 7.55ms p50). Preprocessing included; power measured separately via tegrastats (see credit logs).", "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/e2e_latency.json", "run_id": "CREDIT_NANO_E2E_LATENCY", "split": "N/A", "status": "measured", "task": "runtime"}]}
+{
+ "runs": [
+  {
+   "artifact": "metrics_full_test.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "CNRPark-EXT",
+   "device": "laptop-RTX2060-PyTorch",
+   "notes": "18,982 observations; B2 F1 0.9912 vs B0 0.9914 with 50.9% fewer invocations (per credit README; verify against file)",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_full_test.json; original manifest MANIFEST.csv in credit package",
+   "run_id": "CREDIT_CNREXT_FULL_REPLAY",
+   "split": "day-separated val/test per frozen rules R1-R5",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "metrics_pklot_T1.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "PKLot",
+   "device": "laptop-RTX2060-PyTorch",
+   "notes": "Transfer test T1: model trained on CNR-EXT, replayed on PKLot without retraining",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T1.json",
+   "run_id": "CREDIT_PKLOT_T1_TRANSFER",
+   "split": "PKLot day-separated",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "metrics_pklot_T2a.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "PKLot",
+   "device": "laptop-RTX2060-PyTorch",
+   "notes": "Transfer test T2a variant",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T2a.json",
+   "run_id": "CREDIT_PKLOT_T2A",
+   "split": "PKLot day-separated",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "metrics_pklot_T2b.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "PKLot",
+   "device": "laptop-RTX2060-PyTorch",
+   "notes": "Transfer test T2b variant",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_pklot_T2b.json",
+   "run_id": "CREDIT_PKLOT_T2B",
+   "split": "PKLot day-separated",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "metrics_test.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "CNRPark-EXT-subset",
+   "device": "laptop-RTX2060-PyTorch",
+   "notes": "Small-scale pilot replay (subset.json manifest)",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/metrics_test.json",
+   "run_id": "CREDIT_PILOT_SUBSET",
+   "split": "subset",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "nano_replay_full.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "CNRPark-EXT",
+   "device": "jetson-nano-A02",
+   "notes": "On-device replay parity check vs laptop (see preds_nano.jsonl in credit package)",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/nano_replay_full.json",
+   "run_id": "CREDIT_NANO_REPLAY_FULL",
+   "split": "day-separated",
+   "status": "measured",
+   "task": "occupancy"
+  },
+  {
+   "artifact": "e2e_latency.json",
+   "created_utc": "2026-10-16T00:00:00Z",
+   "dataset": "N/A-benchmark",
+   "device": "jetson-nano-A02",
+   "notes": "End-to-end per-spot latency percentiles (pre 1.97ms / inf 5.61ms / e2e 7.55ms p50). Preprocessing included; power measured separately via tegrastats (see credit logs).",
+   "provenance": "copied from D:/credit_submission/parking_thesis_credit_20261016/laptop/experiments/jetson-feasibility/logs/e2e_latency.json",
+   "run_id": "CREDIT_NANO_E2E_LATENCY",
+   "split": "N/A",
+   "status": "measured",
+   "task": "runtime"
+  },
+  {
+   "artifact": "metrics_full_test.v2.json",
+   "run_id": "CREDIT_CNREXT_FULL_REPLAY_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "CNRPark-EXT",
+   "split": "day-separated val/test R1-R5",
+   "device": "laptop-RTX2060-PyTorch",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes metrics_full_test.json",
+   "notes": "Occupied F1 carried (=old pooled F1); true macro-F1 NOT VERIFIED (per-obs labels unavailable for gated replay)."
+  },
+  {
+   "artifact": "metrics_pklot_T1.v2.json",
+   "run_id": "CREDIT_PKLOT_T1_TRANSFER_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "PKLot",
+   "split": "PKLot day-separated",
+   "device": "laptop-RTX2060-PyTorch",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes metrics_pklot_T1.json",
+   "notes": "Transfer T1; macro NOT VERIFIED."
+  },
+  {
+   "artifact": "metrics_pklot_T2a.v2.json",
+   "run_id": "CREDIT_PKLOT_T2A_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "PKLot",
+   "split": "PKLot day-separated",
+   "device": "laptop-RTX2060-PyTorch",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes metrics_pklot_T2a.json",
+   "notes": "Transfer T2a; macro NOT VERIFIED."
+  },
+  {
+   "artifact": "metrics_pklot_T2b.v2.json",
+   "run_id": "CREDIT_PKLOT_T2B_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "PKLot",
+   "split": "PKLot day-separated",
+   "device": "laptop-RTX2060-PyTorch",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes metrics_pklot_T2b.json",
+   "notes": "Transfer T2b; macro NOT VERIFIED."
+  },
+  {
+   "artifact": "metrics_test.v2.json",
+   "run_id": "CREDIT_PILOT_SUBSET_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "CNRPark-EXT-subset",
+   "split": "subset",
+   "device": "laptop-RTX2060-PyTorch",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes metrics_test.json",
+   "notes": "Pilot B0 TRUE macro-F1 0.9833 recomputed from preds_laptop.jsonl (1906 obs); gated-policy macro NOT VERIFIED."
+  },
+  {
+   "artifact": "nano_replay_full.v2.json",
+   "run_id": "CREDIT_NANO_REPLAY_FULL_V2_MACROFIX",
+   "status": "measured",
+   "task": "occupancy",
+   "dataset": "CNRPark-EXT",
+   "split": "day-separated",
+   "device": "jetson-nano-A02",
+   "created_utc": "2026-11-23T00:00:00Z",
+   "provenance": "generated 2026-11-23 by reports/consolidation/gen_v2.py from byte-identical credit-package copies; supersedes nano_replay_full.json",
+   "notes": "On-device replay; occupied F1 carried; macro NOT VERIFIED."
+  }
+ ]
+}

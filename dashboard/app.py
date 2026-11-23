@@ -82,30 +82,68 @@ def overview():
     return render_template_string(PAGE.format(title="Overview", body=body))
 
 
+def _fmt(v, pct=False):
+    if v is None:
+        return "NOT AVAILABLE"
+    if isinstance(v, str):
+        return v
+    return ("%.1f%%" % (100 * v)) if pct else ("%.4f" % v)
+
+
+DEFS = ("<p><b>Definitions.</b> Occupied F1: F1 of the occupied class "
+        "(positive-class pooled F1; this is what pre-2026-11-23 reports labelled "
+        "'F1'/'Macro-F1'). Free F1: F1 of the free class. Macro-F1: unweighted mean "
+        "of Free F1 and Occupied F1. Accuracy: correct / n. Avoided: share of "
+        "observations without classifier invocation. Missed rate: labelled occupancy "
+        "transitions with no state change / all labelled transitions. "
+        "False-transition rate: state flips with no label change / all flips. "
+        "Missing values are never shown as zero.</p>")
+
+
 @app.route("/metrics")
 def metrics():
     runs = [r for r in _runs() if r.get("task") == "occupancy" and r["payload_present"]]
+    v2 = [r for r in runs if str(r.get("artifact", "")).endswith(".v2.json")]
+    v1 = [r for r in runs if not str(r.get("artifact", "")).endswith(".v2.json")]
+    secs = []
+    for r in v2:
+        policies = (r["payload"] or {}).get("policies", {})
+        prows = "".join(
+            "<tr><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>%s</td>"
+            "<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                pol, v.get("n", 0), v.get("invocations", 0),
+                _fmt(v.get("occupied_f1")), _fmt(v.get("free_f1")),
+                _fmt(v.get("macro_f1")), _fmt(v.get("accuracy")),
+                _fmt(v.get("avoided_frac"), True),
+                _fmt(v.get("missed_rate"), True),
+                _fmt(v.get("false_transition_rate"), True))
+            for pol, v in sorted(policies.items()))
+        secs.append("<h3>%s — %s (%s)</h3>"
+                    "<table border=1 cellpadding=6><tr><th>policy</th><th>n</th>"
+                    "<th>invocations</th><th>occupied F1</th><th>free F1</th>"
+                    "<th>macro-F1</th><th>accuracy</th><th>avoided</th>"
+                    "<th>missed</th><th>false-trans</th></tr>%s</table>" % (
+                        r["run_id"], r["dataset"], r["device"], prows))
+    if v1:
+        secs.append("<h3>Superseded v1 aggregates (occupied-F1 values, "
+                    "macro label corrected in v2 above)</h3>")
+        for r in v1:
+            overall = (r["payload"] or {}).get("overall", {})
+            prows = "".join(
+                "<tr><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                    pol, v.get("n", 0), v.get("invocations", 0),
+                    _fmt(v.get("f1")), _fmt(v.get("macro_f1")),
+                    _fmt(v.get("avoided_frac"), True))
+                for pol, v in sorted(overall.items()))
+            if prows:
+                secs.append("<h4>%s — %s</h4>" % (r["run_id"], r["dataset"]))
     if not runs:
         return render_template_string(PAGE.format(
             title="Metrics — occupancy", body="<p>%s</p>" % NO_GT))
-    secs = []
-    for r in runs:
-        overall = (r["payload"] or {}).get("overall", {})
-        prows = "".join(
-            "<tr><td>%s</td><td>%d</td><td>%d</td><td>%.4f</td><td>%.4f</td><td>%.1f%%</td></tr>" % (
-                pol, v.get("n", 0), v.get("invocations", 0),
-                v.get("macro_f1", 0.0), v.get("f1", 0.0),
-                100 * v.get("avoided_frac", 0.0))
-            for pol, v in sorted(overall.items()))
-        secs.append("<h3>%s — %s (%s)</h3>"
-                    "<table border=1 cellpadding=6><tr><th>policy</th><th>n</th>"
-                    "<th>invocations</th><th>macro-F1</th><th>F1</th>"
-                    "<th>avoided</th></tr>%s</table>" % (
-                        r["run_id"], r["dataset"], r["device"], prows))
     for missing in ("detection", "tracking", "dwell_time", "spot_extraction"):
         secs.append("<h3>%s</h3><p>%s</p>" % (missing, NO_GT))
     return render_template_string(PAGE.format(
-        title="Metrics by task", body="".join(secs)))
+        title="Metrics by task", body=DEFS + "".join(secs)))
 
 
 @app.route("/benchmark")

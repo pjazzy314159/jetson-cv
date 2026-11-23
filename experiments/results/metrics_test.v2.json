@@ -1,0 +1,109 @@
+{
+ "run_id": "CREDIT_PILOT_SUBSET_V2_MACROFIX",
+ "status": "measured",
+ "supersedes_artifact": "metrics_test.json",
+ "correction": "2026-11-23 macro-F1 fix: original pooled F1 relabeled as occupied-class values (unchanged numbers); true binary macro-F1 recomputed only where per-observation labels exist, else NOT VERIFIED (never estimated).",
+ "provenance": "derived deterministically from metrics_test.json (byte-identical credit-package copy); pilot B0 recomputed from preds_laptop.jsonl 1906 obs.",
+ "policies": {
+  "B0": {
+   "n": 1906,
+   "invocations": 1906,
+   "avoided_frac": 0.0,
+   "occupied_precision": 0.9885714285714285,
+   "occupied_recall": 0.9935391241923905,
+   "occupied_f1": 0.991049051199427,
+   "free_f1": 0.9754661432777233,
+   "macro_f1": 0.9832575972385751,
+   "accuracy": 0.9868835257082896,
+   "confusion_matrix": {
+    "0": {
+     "0": 497,
+     "1": 16
+    },
+    "1": {
+     "0": 9,
+     "1": 1384
+    }
+   },
+   "support": {
+    "0": 513,
+    "1": 1393
+   },
+   "state_flips": 171,
+   "false_transitions": 19,
+   "false_transition_rate": 0.1111111111111111,
+   "retained": 0,
+   "retained_wrong": 0,
+   "retained_wrong_rate": 0.0,
+   "labelled_transitions": 165,
+   "missed_transitions": 13,
+   "missed_rate": 0.07878787878787878
+  },
+  "B1": {
+   "n": 1906,
+   "invocations": 490,
+   "avoided_frac": 0.7429171038824764,
+   "occupied_precision": 0.9531615925058547,
+   "occupied_recall": 0.8765254845656856,
+   "occupied_f1": 0.9132385938668661,
+   "free_f1": "NOT VERIFIED",
+   "macro_f1": "NOT VERIFIED",
+   "accuracy": "NOT VERIFIED",
+   "confusion_matrix": "NOT VERIFIED",
+   "support": "NOT VERIFIED",
+   "state_flips": 134,
+   "false_transitions": 89,
+   "false_transition_rate": 0.664179104477612,
+   "retained": 1416,
+   "retained_wrong": 220,
+   "retained_wrong_rate": 0.1553672316384181,
+   "labelled_transitions": 165,
+   "missed_transitions": 120,
+   "missed_rate": 0.7272727272727273
+  },
+  "B2": {
+   "n": 1906,
+   "invocations": 1332,
+   "avoided_frac": 0.30115424973767047,
+   "occupied_precision": 0.9892703862660944,
+   "occupied_recall": 0.9928212491026561,
+   "occupied_f1": 0.9910426370476532,
+   "free_f1": "NOT VERIFIED",
+   "macro_f1": "NOT VERIFIED",
+   "accuracy": "NOT VERIFIED",
+   "confusion_matrix": "NOT VERIFIED",
+   "support": "NOT VERIFIED",
+   "state_flips": 171,
+   "false_transitions": 19,
+   "false_transition_rate": 0.1111111111111111,
+   "retained": 574,
+   "retained_wrong": 6,
+   "retained_wrong_rate": 0.010452961672473868,
+   "labelled_transitions": 165,
+   "missed_transitions": 13,
+   "missed_rate": 0.07878787878787878
+  },
+  "P1": {
+   "n": 1906,
+   "invocations": 741,
+   "avoided_frac": 0.611227701993704,
+   "occupied_precision": 0.9706529713866471,
+   "occupied_recall": 0.949748743718593,
+   "occupied_f1": 0.9600870827285922,
+   "free_f1": "NOT VERIFIED",
+   "macro_f1": "NOT VERIFIED",
+   "accuracy": "NOT VERIFIED",
+   "confusion_matrix": "NOT VERIFIED",
+   "support": "NOT VERIFIED",
+   "state_flips": 150,
+   "false_transitions": 86,
+   "false_transition_rate": 0.5733333333333334,
+   "retained": 1165,
+   "retained_wrong": 100,
+   "retained_wrong_rate": 0.08583690987124463,
+   "labelled_transitions": 165,
+   "missed_transitions": 101,
+   "missed_rate": 0.6121212121212121
+  }
+ }
+}
