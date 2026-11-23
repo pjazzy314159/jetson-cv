@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased (branch `research/phase23-canonical-closure`)
+## 2026-11-23 — Phase 3 project reframe
+
+- Canonical project identity: resource-aware edge-native parking-slot occupancy monitoring on Jetson Nano A02 (PROJECT.md charter + ROADMAP.md).
+- Kim et al. 2025 mechanisms verified from the primary source (PMC11991425): mask subdivision, verification/stabilization queues, periodic audit, Tables 2-4; trigger novelty explicitly disclaimed.
+- B3 risk-and-staleness scheduler specified with prior-art table and HIGH novelty-risk assessment; decision REVISE, not implemented.
+- Runtime target architecture documented with per-component status; live baseline before B3.
+- Quality record unchanged: 94 passed (44 unit + 50 integration).
+
+
+## 2026-11-23 — Phase 2.3 canonical scope and evidence lock
 
 - Canonical README scope (verified B2/B1 numbers, descriptive CI, auxiliary/blocked/future labels); broad 2026 proposal preserved in docs/history/ as superseded.
 - Reconstruction report distinguishes archival limits from resolved rerun.
@@ -9,14 +18,14 @@
 - One-time scratch scripts removed; consolidation README documents repeatables.
 - Quality report: 94 passed (44 unit + 50 integration), branch labels synced.
 
-## Unreleased (branch `research/phase2-final-lock`)
+## 2026-11-23 — Phase 2.2 evidence closure
 
 - Evidence states reconciled: MetaPKLot/Kim rows marked SECONDARY_EXTRACTION_RECORDED with table/page refs; duplicate placeholder rows removed; unverified mechanics quarantined.
 - Recompute CLI verifies every v3 metric field, provenance, paired CIs and stats artifact within documented tolerance; 5 tamper regression tests.
 - Quality accounting corrected to 84 passed (44 unit + 40 integration), verified from JUnit; consistency gate (stale phrases, counts, cross-file numbers) runs in-suite.
 - Encoding repair: cp1252/latin-1 mojibake removed from docs; all non-ASCII verified legitimate.
 
-## Unreleased (branch `research/phase2-closure-20261123`)
+## 2026-11-23 — Phase 2.1 experimental validation
 
 - Provenance closure: every rerun input hash-pinned (model, manifest,
   config, pipeline code, crop inventory); 960 sequence keys + order hash;
@@ -29,7 +38,7 @@
 - Citations: Kim official title/authors; unverified mechanism claims quarantined;
   MetaPKLot rows carry table/page refs as secondary extraction.
 
-## Unreleased (branch `research/consolidation-20261123`)
+## 2026-11-23 — Phase 1 recovery and consolidation
 
 - bench: VERIFIED Nano full-test rerun (18,982 obs x4 policies, frozen config,
   weights sha 427ddc08). True macro-F1: B2 0.9862 = B0 0.9862 (paired diff CI
