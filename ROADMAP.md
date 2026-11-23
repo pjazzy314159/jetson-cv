@@ -9,7 +9,7 @@ Single canonical plan. Historical thesis plans are superseded (see
 - [x] Full Nano rerun with per-observation dump + v3 metrics (2026-11-23).
 - [x] Prior-art survey v1 (MetaPKLot, Kim 2025, adaptive edge inference).
 - [ ] Primary-source spot-check of MetaPKLot tables before any benchmark claim.
-- [ ] B3 prior-art decision record (specified, not implemented — see `docs/research/b3_proposal.md`).
+- [x] B3 prior-art decision record (specified, decision REVISE, not implemented — see `docs/research/b3_proposal.md`).
 - [ ] PLds access request for a future LODO fold (blocked, owner: dataset authors).
 - [ ] Pre-specified non-inferiority margin before any confirmatory comparison.
 

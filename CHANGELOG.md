@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-23 — Phase 3.1 consistency closure
+
+- Kim PRIMARY_SOURCE_VERIFIED vs MetaPKLot SECONDARY_EXTRACTION_RECORDED kept as distinct evidence states; thesis-defense wording removed.
+- B3 decision record marked completed (REVISE, not implemented).
+- Origin pointed at canonical `pjazzy314159/jetson-cv` (verified live).
+- Quality record unchanged: 94 passed (44 unit + 50 integration).
+
 ## 2026-11-23 — Phase 3 project reframe
 
 - Canonical project identity: resource-aware edge-native parking-slot occupancy monitoring on Jetson Nano A02 (PROJECT.md charter + ROADMAP.md).

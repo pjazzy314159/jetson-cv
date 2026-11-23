@@ -16,14 +16,14 @@ Survey date (project): 2026-11-23. Primary pre-existing survey:
   (2) dwell-time estimation — temporal/identity protocol;
   (3) spot extraction — AP@[.50:.95]/AP50 with geometric matching.
 - Protocol (Sec.4 LODO golden rule): train on 2 datasets, test on 3rd; mean of 5 runs; no target leakage.
-- **Status: MetaPKLot baselines are SECONDARY_EXTRACTION_RECORDED with section/table/page references (Table 7 p.20, Tables 8–9 pp.23–24, Table 11 p.28); PRIMARY_SPOT_CHECK_REQUIRED against the PDF before any thesis defense. They are NOT upgraded to PRIMARY_SOURCE_VERIFIED. Comparability stays CONTEXT_ONLY and is recorded per row in `baseline_comparison.csv`.**
+- **Status: MetaPKLot baselines are SECONDARY_EXTRACTION_RECORDED with section/table/page references (Table 7 p.20, Tables 8–9 pp.23–24, Table 11 p.28); PRIMARY_SPOT_CHECK_REQUIRED against the PDF before external publication or benchmark claims. They are NOT upgraded to PRIMARY_SOURCE_VERIFIED. Comparability stays CONTEXT_ONLY and is recorded per row in `baseline_comparison.csv`.**
 
 ## Domain baseline (from credit survey)
 
 - Amato et al. ISCC'16/ESWA'17: per-spot mAlexNet on PKLot + CNRPark-EXT —
   static classification, no temporal logic. Closest domain baseline.
 - MobileNetV3 dual-dataset training path (Yuldashev 2023): transfer works;
-  delimits novelty to the *gated energy* evaluation, not the classifier.
+  delimits novelty to the *gated-invocation* evaluation, not the classifier.
 
 ## Closest prior art against "event-triggered parking" novelty
 
@@ -40,7 +40,7 @@ all compare as CONTEXT_ONLY: different hardware (TX2/server/Pi),
 different tasks (VID/COCO), or need cloud. Never a direct win/loss.
 
 
-## Transcribed baselines (secondary extraction, spot-check before defense)
+## Transcribed baselines (secondary extraction, spot-check before citing these values as verified benchmark evidence)
 
 - T1 (Sec.5.1 Table7): teacher 3x MobileNetV3-Large ensemble; student ULightPK grayscale, 2.79 MFLOPs, RPi5 about 257 spots/s. Student complete F1 .958; per-test complete PKLot .963, CNR .929, PLds .946.
 - T2 (Sec.5.2 Tables8-9): ensemble + Siamese MobileNetV3 128x128, 736.30 MFLOPs/spot, RPi5 7 spots/s. Full-pipeline global MAE 66.5 min, perfect-time acc .666 (GT-occupancy 60.4 / .785).

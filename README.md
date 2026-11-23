@@ -64,7 +64,10 @@ crops, frozen configuration. Per-observation records persisted in
 - PLds LODO: blocked by dataset access (request from original authors).
 - Power/energy: not measured (no instrumentation); invocation reduction is not
   an energy claim.
-- Live CSI-camera deployment as a complete product: not verified by replay.
+- Live CSI-camera deployment as a complete product: not verified by replay;
+  the verified result is offline replay plus component-level Jetson measurements.
+- B3 risk-and-staleness scheduler: specified candidate only
+  (`docs/research/b3_proposal.md`, decision REVISE); not implemented, not validated.
 - LLM/host-side reasoning, multi-camera setup: future work.
 
 The original broad proposal (YOLO-first pipeline, tracking, dwell-time, LODO

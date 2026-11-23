@@ -85,4 +85,5 @@ primary source). See `docs/research/novelty_assessment.md`.
   occupied-F1 only; PLds blocked.
 - Gated replay is offline; live runtime unverified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
-- MetaPKLot and Kim baselines are secondary extractions pending primary spot-check.
+- Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
+- MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.
