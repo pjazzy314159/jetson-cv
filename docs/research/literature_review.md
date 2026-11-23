@@ -1,4 +1,4 @@
-﻿# Literature review â€” vision-based parking management on constrained edge
+# Literature review â€” vision-based parking management on constrained edge
 
 Survey date (project): 2026-11-23. Primary pre-existing survey:
 `D:\credit_submission\parking_thesis_credit_20261016\laptop\research\literature-matrix.md`
@@ -50,5 +50,7 @@ different tasks (VID/COCO), or need cloud. Never a direct win/loss.
 - T1 (Sec.5.1 Table7): teacher 3x MobileNetV3-Large ensemble; student ULightPK grayscale, 2.79 MFLOPs, RPi5 about 257 spots/s. Student complete F1 .958; per-test complete PKLot .963, CNR .929, PLds .946.
 - T2 (Sec.5.2 Tables8-9): ensemble + Siamese MobileNetV3 128x128, 736.30 MFLOPs/spot, RPi5 7 spots/s. Full-pipeline global MAE 66.5 min, perfect-time acc .666 (GT-occupancy 60.4 / .785).
 - T3 (Sec.5.3 Table11): GraphSpot global AP .311 / AP50 .831 (PKLot .646/.193, CNR .901/.350, PLds .834/.341).
-- Kim 2025 (Sensors 25(7):2181): SSD-MobileNetV2 0.32 s/frame on Odroid N2+; dual-trigger 608/1124 checks at 100%/100% recall vs periodic 34560; 4-month field F1 .9848. Closest prior art; our B2 lacks per-space stabilization queues.
+- Kim et al. 2025 (Sensors 25(7):2181; DOI-verified title/authors 2026-11-23): per-space occupancy gating with dual triggers (periodic + parking-space mask), SSD-MobileNetV2 0.32 s/frame on Odroid N2+ CPU-only; 4-month field F1 .9848 (acc .9958, rec .9995, prec .9699). Check-count figures (608/1124 vs 34560) are SECONDARY extraction, NOT VERIFIED from primary full text. Internal verification/stabilization-queue mechanics NOT VERIFIED - do not use them to differentiate our work.
 - Status: rows in baseline_comparison.csv are CONTEXT_ONLY/NOT_COMPARABLE. RPi5 and Odroid results are never same-device comparisons with Jetson Nano.
+
+
