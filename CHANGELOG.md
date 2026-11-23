@@ -2,6 +2,13 @@
 
 ## Unreleased (branch `research/consolidation-20261123`)
 
+- bench: VERIFIED Nano full-test rerun (18,982 obs x4 policies, frozen config,
+  weights sha 427ddc08). True macro-F1: B2 0.9862 = B0 0.9862 (paired diff CI
+  includes 0) at 48.7% fewer invocations; P1 0.9844; B1 0.8592. Component
+  latencies: classifier 5.57 ms p50, trigger 0.074 ms p50 (MAXN, batch=1).
+- fix: dashboard prefers v3 verified results, renders v1/v2 superseded tables,
+  hardens missing-data and non-dict payloads; v3-preference regression test.
+
 - fix: true binary Macro-F1 in occupancy replay (2026-11-23 audit). The old
   `summarize()` returned the pooled occupied-class F1 under the name `macro_f1`.
   Corrected: occupied/free P/R/F1, true unweighted macro-F1, accuracy,

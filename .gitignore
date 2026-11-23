@@ -41,6 +41,8 @@ install_manifest.txt
 *.so
 *.o
 *.a
+*.egg-info/
+src/*.egg-info/
 
 # =========================
 # Python tooling

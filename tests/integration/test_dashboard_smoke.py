@@ -42,3 +42,10 @@ def test_dashboard_quarantines_unverified_history(client):
 @pytest.mark.integration
 def test_dashboard_unknown_export_format_404(client):
     assert client.get("/export/xml").status_code == 404
+
+
+@pytest.mark.integration
+def test_dashboard_prefers_verified_v3(client):
+    html = client.get("/metrics").get_data(as_text=True)
+    assert "CREDIT_FULL_RERUN_NANO_V3_VERIFIED" in html
+    assert "0.9862" in html

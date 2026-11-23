@@ -87,6 +87,8 @@ def _fmt(v, pct=False):
         return "NOT AVAILABLE"
     if isinstance(v, str):
         return v
+    if isinstance(v, int) and not pct:
+        return str(v)
     return ("%.1f%%" % (100 * v)) if pct else ("%.4f" % v)
 
 
@@ -103,8 +105,20 @@ DEFS = ("<p><b>Definitions.</b> Occupied F1: F1 of the occupied class "
 @app.route("/metrics")
 def metrics():
     runs = [r for r in _runs() if r.get("task") == "occupancy" and r["payload_present"]]
-    v2 = [r for r in runs if str(r.get("artifact", "")).endswith(".v2.json")]
-    v1 = [r for r in runs if not str(r.get("artifact", "")).endswith(".v2.json")]
+
+    def _rank(r):
+        a = str(r.get("artifact", ""))
+        if a.endswith(".v3.json"):
+            return 0
+        if a.endswith(".v2.json"):
+            return 1
+        return 2
+
+    ranked = sorted(runs, key=_rank)
+    primary = [r for r in ranked if _rank(r) == _rank(ranked[0])] if ranked else []
+    superseded = [r for r in ranked if _rank(r) > _rank(ranked[0])] if ranked else []
+    v2 = primary
+    v1 = superseded
     secs = []
     for r in v2:
         policies = (r["payload"] or {}).get("policies", {})
@@ -127,7 +141,15 @@ def metrics():
     if v1:
         v1secs = []
         for r in v1:
-            overall = (r["payload"] or {}).get("overall", {})
+            payload = r["payload"] or {}
+            overall = payload.get("overall", {})
+            if not overall and "policies" in payload:
+                overall = {pol: {"n": v.get("n"), "invocations": v.get("invocations"),
+                                 "f1": v.get("occupied_f1"),
+                                 "macro_f1": v.get("macro_f1"),
+                                 "avoided_frac": v.get("avoided_frac")}
+                           for pol, v in sorted(payload["policies"].items())
+                           if isinstance(v, dict)}
             prows = "".join(
                 "<tr><td>%s</td><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
                     pol, v.get("n", 0), v.get("invocations", 0),

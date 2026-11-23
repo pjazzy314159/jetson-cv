@@ -6,8 +6,9 @@
 
 ## Result
 
-- **Result: 57 passed**, 0 failed, 0 errors. Unit: 35. Integration: 22
-  (replay 6 + macrofix 8, no-GT 4, dashboard 4).
+- **Result: 71 passed**, 0 failed, 0 errors. Unit: 40 (incl. statistics +
+  generator goldens). Integration: 31 (replay 6, macrofix 8, no-GT 4,
+  dashboard 9, CLI 4).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
