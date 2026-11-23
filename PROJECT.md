@@ -1,0 +1,88 @@
+# PROJECT.md — canonical project charter
+
+## Purpose
+
+Research and implement a resource-aware parking-slot occupancy monitoring
+system for constrained edge hardware, using NVIDIA Jetson Nano A02 as the
+target platform.
+
+## Target hardware and constraints
+
+- NVIDIA Jetson Nano A02, 4 GB shared RAM, Maxwell GPU, ~5–10 W envelope,
+  Ubuntu 18.04 / L4T R32.6.1 software stack (verified live 2026-11-23).
+- Torch 1.10.0 CUDA available; torchvision/ultralytics absent; TensorRT 8.0.1
+  present. Jetson-only dependencies never enter the Windows dev environment.
+
+## Current implementation status
+
+Implemented and verified (committed evidence):
+- Offline replay harness for B0/B1/B2/P1 with corrected binary Macro-F1,
+  paired cluster bootstrap, reaggregation CLI, Flask workbench.
+- Full CNRPark-EXT test on the Nano: 18,982 obs, 960 space sequences,
+  per-observation dump + provenance + v3 metrics.
+- Component latency evidence (trigger 0.074 ms p50, classifier 5.57 ms p50).
+
+Partially implemented: dashboard, run manifests, statistics artifacts.
+Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
+B2 live baseline, B3 controller prototype (specified, not implemented).
+Blocked: PLds LODO, PKLot full recompute, power measurement.
+
+## Verified evidence (summary)
+
+- B2 macro-F1 0.98621236 = B0 0.98615275 (paired diff +0.00005961,
+  95% CI [−0.00086387, +0.00103577], descriptive only); B2 avoids 48.73% of
+  classifier invocations; P1 0.98443535; B1 0.85920699.
+- Sources of truth: `experiments/benchmarks/jetson/rerun_full_corrected.json`,
+  `experiments/results/metrics_full_test.v3.json`,
+  `experiments/manifests/rerun_provenance.json`,
+  `experiments/statistics/full_test_policy_comparison.json`.
+
+## Intended runtime architecture
+
+Camera/video input → ROI configuration → per-space change signal → inference
+scheduling controller → occupancy classifier → per-space state manager →
+periodic verification → structured event log + telemetry → local monitoring UI.
+Details and per-component status: `docs/research/runtime_architecture.md`.
+The verified B2 policy is the live baseline; no B3 runtime exists yet.
+
+## Research hypotheses
+
+- H1: A per-space change trigger with periodic audit matches always-on
+  classification accuracy while substantially reducing classifier invocations
+  on the Nano (supported descriptively by the v3 rerun; no equivalence claim).
+- H2: A risk- and staleness-aware scheduler (B3) can beat B2's
+  accuracy/invocation trade-off under a global compute budget (open; specified
+  in `docs/research/b3_proposal.md`, not implemented, not validated).
+
+## Candidate differentiator
+
+Reproducible edge-systems implementation and empirical evaluation on the Nano
+(per-space scheduling, provenance-bound replay, paired uncertainty), not a new
+general trigger algorithm: periodic + change-event gating with verification
+and stabilization is prior art (Kim et al., Sensors 2025, verified from the
+primary source). See `docs/research/novelty_assessment.md`.
+
+## Explicit non-goals
+
+- No new general event-triggered parking algorithm claim.
+- No energy-saving claim without power instrumentation.
+- No live-product or end-to-end deployment claims from offline replay.
+- No equivalence/non-inferiority claim without a pre-specified margin.
+- No YOLO comparison, tracking, dwell-time, spot-extraction, or LLM/host
+  reasoning as verified results.
+
+## Acceptance criteria
+
+- Every reported number traces to a committed artifact with provenance.
+- Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
+- New policies are evaluated on held-out data with frozen parameters and
+  paired uncertainty; ablations separate trigger, audit, hysteresis effects.
+- Full offline gate green: 94 tests, consistency audit clean.
+
+## Current limitations
+
+- Single dataset family (CNRPark-EXT) for verified metrics; PKLot historical
+  occupied-F1 only; PLds blocked.
+- Gated replay is offline; live runtime unverified.
+- One Nano unit, MAXN mode only; no thermal/power envelope characterization.
+- MetaPKLot and Kim baselines are secondary extractions pending primary spot-check.

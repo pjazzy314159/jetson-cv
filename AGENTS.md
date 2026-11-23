@@ -31,5 +31,4 @@
 - Work on `research/*` feature branches; merge into `main` via fast-forward only after quality gates pass; never force-push or rewrite history.
 - `git add` specific paths only (bracket filenames like `track0124[02].png`
   need literal-path handling). Review `git status` + diff before every commit.
-- Remote note: `origin` currently points to `pjazzy314159/thesis.git`, NOT
-  `jetson-cv` — confirm push target before pushing.
+- Remote: `origin` URL is the legacy `pjazzy314159/thesis.git`; GitHub resolves the canonical name `pjazzy314159/jetson-cv` (verified from push receipts, 2026-11-23). Push the feature branch, merge via fast-forward, never force-push.

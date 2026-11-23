@@ -1,0 +1,39 @@
+# ROADMAP.md — research + implementation milestones
+
+Single canonical plan. Historical thesis plans are superseded (see
+`docs/history/`).
+
+## Research track
+
+- [x] Evidence recovery, provenance, corrected Macro-F1, paired bootstrap.
+- [x] Full Nano rerun with per-observation dump + v3 metrics (2026-11-23).
+- [x] Prior-art survey v1 (MetaPKLot, Kim 2025, adaptive edge inference).
+- [ ] Primary-source spot-check of MetaPKLot tables before any benchmark claim.
+- [ ] B3 prior-art decision record (specified, not implemented — see `docs/research/b3_proposal.md`).
+- [ ] PLds access request for a future LODO fold (blocked, owner: dataset authors).
+- [ ] Pre-specified non-inferiority margin before any confirmatory comparison.
+
+## Implementation track
+
+- [x] Offline replay (B0/B1/B2/P1), metrics, statistics, reaggregation CLI.
+- [x] Flask workbench with honest evidence states + export.
+- [ ] Live runtime frame acquisition + stable buffering (Jetson).
+- [ ] ROI configuration + validation tooling.
+- [ ] B2 live inference integration (first working live baseline).
+- [ ] Per-slot state manager + periodic audit + structured event output.
+- [ ] Performance/resource telemetry (telemetered, not estimated).
+- [ ] B3 controller prototype (only after the B3 decision record + frozen eval protocol).
+- [ ] Controlled B3 vs B0/B1/B2/P1 comparison on held-out data.
+- [ ] Demo + reproducibility package.
+
+## Blocked / future
+
+- PKLot full recompute (images absent), power/energy (no instrumentation),
+  multi-camera, LLM/host reasoning.
+
+## Working agreements
+
+- Parameters frozen on train/val; held-out test never used for tuning.
+- Every milestone commits evidence + provenance, never just code.
+- Dashboard and docs distinguish VERIFIED / MEASURED / HISTORICAL /
+  SECONDARY_EXTRACTION_RECORDED / NOT_VERIFIED / BLOCKED / FUTURE_WORK.

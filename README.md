@@ -103,7 +103,7 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
 - `reports/` — consolidation notes, device audit raw logs, quality reports.
 - `D:\research-data`, `D:\credit_submission` — read-only source archives.
 
-See `AGENTS.md` for environment boundaries, test policy and Git safety rules.
+See `PROJECT.md` (charter), `ROADMAP.md` (milestones), and `AGENTS.md` (environment boundaries, test policy, Git safety).
 
 ## Status labels used in this repo
 
