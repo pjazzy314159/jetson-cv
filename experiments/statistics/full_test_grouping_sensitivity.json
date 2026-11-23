@@ -1,0 +1,94 @@
+{
+ "primary": {
+  "n_clusters": 960,
+  "n_boot": 10000,
+  "seed": 20261123,
+  "alpha": 0.05,
+  "resampling_unit": "parking-space sequence (primary, n=960)",
+  "cluster_ids_verified": true,
+  "estimate_a": {
+   "macro_f1": 0.9862123624494459
+  },
+  "ci_a": {
+   "macro_f1": [
+    0.9821255226586925,
+    0.9898022293645083
+   ]
+  },
+  "estimate_b": {
+   "macro_f1": 0.9861527514644464
+  },
+  "estimate_diff_a_minus_b": {
+   "macro_f1": 5.9610984999514116e-05
+  },
+  "ci_diff_a_minus_b": {
+   "macro_f1": [
+    -0.0008638689422184487,
+    0.001035770736800634
+   ]
+  }
+ },
+ "sensitivity": {
+  "camera": {
+   "n_clusters": 9,
+   "n_boot": 10000,
+   "seed": 20261123,
+   "alpha": 0.05,
+   "resampling_unit": "camera (n=9)",
+   "cluster_ids_verified": true,
+   "estimate_a": {
+    "macro_f1": 0.9862123624494459
+   },
+   "ci_a": {
+    "macro_f1": [
+     0.9811406047490365,
+     0.9903535290531684
+    ]
+   },
+   "estimate_b": {
+    "macro_f1": 0.9861527514644464
+   },
+   "estimate_diff_a_minus_b": {
+    "macro_f1": 5.9610984999514116e-05
+   },
+   "ci_diff_a_minus_b": {
+    "macro_f1": [
+     -0.0005837191085773519,
+     0.0007756440826495895
+    ]
+   },
+   "status": "exploratory: too few groups"
+  },
+  "camera_day": {
+   "n_clusters": 27,
+   "n_boot": 10000,
+   "seed": 20261123,
+   "alpha": 0.05,
+   "resampling_unit": "camera-day (n=27)",
+   "cluster_ids_verified": true,
+   "estimate_a": {
+    "macro_f1": 0.9862123624494459
+   },
+   "ci_a": {
+    "macro_f1": [
+     0.9805151531109149,
+     0.9910955645902997
+    ]
+   },
+   "estimate_b": {
+    "macro_f1": 0.9861527514644464
+   },
+   "estimate_diff_a_minus_b": {
+    "macro_f1": 5.9610984999514116e-05
+   },
+   "ci_diff_a_minus_b": {
+    "macro_f1": [
+     -0.0005629557576651928,
+     0.0007343904592142791
+    ]
+   },
+   "status": "sensitivity"
+  }
+ },
+ "conclusion": "Primary (space, n=960): B2-B0 macro diff includes 0. Camera (n=9) is exploratory only; camera-day (n=27) is a sensitivity check. Shared camera/day conditions mean 960 spaces are not 960 independent environments; the paired design + space bootstrap is the defensible primary, wider groupings test stability, not precision."
+}

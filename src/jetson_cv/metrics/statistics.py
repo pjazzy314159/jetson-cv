@@ -27,11 +27,26 @@ def macro_from_counts(c):
             "accuracy": acc}
 
 
-def _check_clusters(clusters_a, clusters_b):
+def _check_clusters(clusters_a, clusters_b, ids_a=None, ids_b=None):
     if not clusters_a:
         raise ValueError("no clusters: uncertainty NOT AVAILABLE")
-    if clusters_b is not None and len(clusters_b) != len(clusters_a):
-        raise ValueError("paired policies need identical cluster sets")
+    if (ids_a is None) != (ids_b is None):
+        raise ValueError("cluster ids must be given for both policies or neither")
+    if ids_a is not None and clusters_b is None:
+        if len(ids_a) != len(clusters_a):
+            raise ValueError("ids length must match clusters length")
+        if len(set(ids_a)) != len(ids_a):
+            raise ValueError("duplicate cluster ids")
+        return
+    if ids_a is not None:
+        if len(ids_a) != len(clusters_a) or len(ids_b) != len(clusters_b):
+            raise ValueError("ids length must match clusters length")
+        if len(set(ids_a)) != len(ids_a) or len(set(ids_b)) != len(ids_b):
+            raise ValueError("duplicate cluster ids")
+        if set(ids_a) != set(ids_b):
+            raise ValueError("paired policies need identical cluster identities")
+    elif clusters_b is not None and len(clusters_b) != len(clusters_a):
+        raise ValueError("paired policies need identical cluster identities")
     for c in list(clusters_a) + list(clusters_b or []):
         if set(c.keys()) != {"tp", "fp", "fn", "tn"}:
             raise ValueError("cluster must carry tp/fp/fn/tn counts")
@@ -59,8 +74,13 @@ def _quantile(sorted_vals, q):
 
 def paired_cluster_bootstrap(clusters_a, clusters_b=None, metrics=("macro_f1",),
                              n_boot=10000, seed=20261123, alpha=0.05,
-                             resampling_unit="unspecified"):
+                             resampling_unit="unspecified",
+                             ids_a=None, ids_b=None):
     """Paired percentile bootstrap over shared cluster indices.
+
+    When ids_a/ids_b are given, pairing is verified by stable cluster identity
+    (unique, identical sets; B is reordered to A's order) instead of trusting
+    array position. Mismatched, missing or duplicate ids raise ValueError.
 
     Returns estimates + two-sided (1-alpha) percentile CIs for A, B (if given)
     and A-B, plus n_clusters, n_boot, seed and resampling unit for the record.
@@ -69,7 +89,11 @@ def paired_cluster_bootstrap(clusters_a, clusters_b=None, metrics=("macro_f1",),
         raise ValueError("n_boot too small for a defensible interval")
     if not (0 < alpha < 1):
         raise ValueError("alpha must be in (0, 1)")
-    _check_clusters(clusters_a, clusters_b)
+    _check_clusters(clusters_a, clusters_b, ids_a, ids_b)
+    if ids_a is not None and clusters_b is not None:
+        order = {cid: i for i, cid in enumerate(ids_b)}
+        perm = [order[cid] for cid in ids_a]
+        clusters_b = [clusters_b[i] for i in perm]
     rng = random.Random(seed)
     n = len(clusters_a)
     est_a = macro_from_counts(_sum_counts(clusters_a, range(n)))
@@ -89,6 +113,7 @@ def paired_cluster_bootstrap(clusters_a, clusters_b=None, metrics=("macro_f1",),
     lo_q, hi_q = 100 * alpha / 2, 100 * (1 - alpha / 2)
     out = {"n_clusters": n, "n_boot": n_boot, "seed": seed,
            "alpha": alpha, "resampling_unit": resampling_unit,
+           "cluster_ids_verified": ids_a is not None,
            "estimate_a": {m: est_a[m] for m in metrics},
            "ci_a": {m: [_quantile(sorted(boots[m]), lo_q),
                         _quantile(sorted(boots[m]), hi_q)] for m in metrics}}

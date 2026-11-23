@@ -61,3 +61,34 @@ def test_bootstrap_refusals():
         paired_cluster_bootstrap([{"tp": 1}], n_boot=500)
     with pytest.raises(ValueError):
         paired_cluster_bootstrap([dict(C1)], n_boot=10)
+
+
+@pytest.mark.synthetic
+def test_ids_reorder_pairs_correctly():
+    a = [dict(C1), dict(C2)]
+    b = [dict(C2), dict(C1)]
+    r = paired_cluster_bootstrap(a, b, metrics=("macro_f1",), n_boot=500,
+                                 seed=5, ids_a=["s1", "s2"], ids_b=["s2", "s1"])
+    assert r["estimate_diff_a_minus_b"]["macro_f1"] == pytest.approx(0.0)
+    assert r["cluster_ids_verified"] is True
+
+
+@pytest.mark.synthetic
+def test_ids_missing_cluster_refuses():
+    a = [dict(C1), dict(C2)]
+    with pytest.raises(ValueError):
+        paired_cluster_bootstrap(a, a, ids_a=["s1", "s2"], ids_b=["s1", "sX"])
+
+
+@pytest.mark.synthetic
+def test_ids_duplicate_refuses():
+    a = [dict(C1), dict(C2)]
+    with pytest.raises(ValueError):
+        paired_cluster_bootstrap(a, a, ids_a=["s1", "s1"], ids_b=["s1", "s2"])
+
+
+@pytest.mark.synthetic
+def test_ids_one_sided_refuses():
+    a = [dict(C1)]
+    with pytest.raises(ValueError):
+        paired_cluster_bootstrap(a, None, ids_a=["s1"], ids_b=None)
