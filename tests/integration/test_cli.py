@@ -44,6 +44,31 @@ def test_cli_evaluate_without_data_blocked(tmp_path):
 
 
 @pytest.mark.integration
+def test_cli_recompute_reproduces_v3(tmp_path):
+    base = os.path.join(os.path.dirname(__file__), "..", "..")
+    rc = cli_main(["recompute",
+                   "--raw-dump", os.path.join(
+                       base, "experiments", "benchmarks", "jetson",
+                       "rerun_full_corrected.json"),
+                   "--sequence-keys", os.path.join(
+                       base, "experiments", "manifests",
+                       "full_test_sequence_keys.json"),
+                   "--manifest", os.path.join(
+                       base, "reports", "device_audit", "raw",
+                       "jetson_full_days.json"),
+                   "--expected", os.path.join(
+                       base, "experiments", "results",
+                       "metrics_full_test.v3.json"),
+                   "--n-boot", "500",
+                   "--outdir", str(tmp_path / "recomp")])
+    assert rc == 0
+    d = json.load(open(tmp_path / "recomp" / "recomputed.json",
+                       encoding="utf-8"))
+    assert all(c["pass"] for c in d["checks"])
+    assert d["metrics"]["B2"]["macro_f1"] == pytest.approx(0.98621236, abs=1e-6)
+
+
+@pytest.mark.integration
 @pytest.mark.synthetic
 def test_cli_compare_and_report(tmp_path):
     a = {"clusters": {"x": [{"tp": 8, "fp": 2, "fn": 2, "tn": 8}]},

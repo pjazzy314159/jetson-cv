@@ -126,6 +126,89 @@ def cmd_compare(args):
     return 0
 
 
+def cmd_recompute(args):
+    """Reaggregate persisted per-observation evidence; verify against v3."""
+    from jetson_cv.metrics.statistics import paired_cluster_bootstrap
+
+    dump = json.load(open(args.raw_dump, encoding="utf-8"))
+    keys = json.load(open(args.sequence_keys, encoding="utf-8"))
+    seqkeys = keys["sequence_keys"] if isinstance(keys, dict) else keys
+    checks, ok_all = [], []
+
+    def check(name, ok, detail=""):
+        ok_all.append(bool(ok))
+        checks.append({"check": name, "pass": bool(ok), "detail": detail})
+        print(("PASS " if ok else "FAIL ") + name + (": " + str(detail) if detail else ""))
+
+    pols = dump.get("policies", {})
+    check("four_policies", sorted(pols) == ["B0", "B1", "B2", "P1"],
+          sorted(pols))
+    check("n_sequences_960", all(len(pols[p]) == 960 for p in pols),
+          {p: len(pols[p]) for p in pols})
+    check("sequence_keys_960", len(seqkeys) == 960, len(seqkeys))
+    if args.manifest:
+        man = json.load(open(args.manifest, encoding="utf-8"))
+        man_lens = [sum(len(seg) for seg in man[k]) for k in seqkeys]
+        dump_lens = [len(s) for s in pols["B0"]]
+        check("per_space_obs_match_manifest", man_lens == dump_lens,
+              "total=%d" % sum(dump_lens))
+        order_h = __import__("hashlib").sha256(
+            "\n".join(seqkeys).encode()).hexdigest()
+        check("sequence_order_hash",
+              order_h == "b5c4087d3b820978989f8c6032f147d1967ebf5d1e989a0ea68a5590aadc2128",
+              order_h[:16])
+    else:
+        check("manifest_optional_skipped", True, "no --manifest given")
+    metrics, clusters = {}, {}
+    for pol, seqs in sorted(pols.items()):
+        all_recs = [[{"i": i, "label": lab, "state": st, "invoked": bool(inv)}
+                     for i, (lab, st, inv) in enumerate(seq)] for seq in seqs]
+        m = summarize(all_recs)
+        metrics[pol] = m
+        cc = []
+        for seq in seqs:
+            c = {"tp": 0, "fp": 0, "fn": 0, "tn": 0}
+            for lab, st, _ in seq:
+                if st == 1 and lab == 1:
+                    c["tp"] += 1
+                elif st == 1:
+                    c["fp"] += 1
+                elif lab == 1:
+                    c["fn"] += 1
+                else:
+                    c["tn"] += 1
+            cc.append(c)
+        clusters[pol] = cc
+    check("n_obs_18982", all(m["n"] == 18982 for m in metrics.values()),
+          {p: m["n"] for p, m in metrics.items()})
+    paired = {}
+    for cand in ("B2", "P1", "B1"):
+        paired[cand + "_vs_B0"] = paired_cluster_bootstrap(
+            clusters[cand], clusters["B0"],
+            metrics=("macro_f1", "occupied_f1", "accuracy"),
+            n_boot=args.n_boot, seed=args.seed,
+            resampling_unit="parking-space sequence",
+            ids_a=seqkeys, ids_b=list(seqkeys))
+    os.makedirs(args.outdir, exist_ok=True)
+    out = {"checks": checks,
+           "metrics": metrics,
+           "paired_B2_B0_macro_diff":
+               paired["B2_vs_B0"]["estimate_diff_a_minus_b"]["macro_f1"],
+           "paired_B2_B0_macro_ci":
+               paired["B2_vs_B0"]["ci_diff_a_minus_b"]["macro_f1"]}
+    json.dump(out, open(os.path.join(args.outdir, "recomputed.json"),
+                        "w", encoding="utf-8"), indent=1)
+    if args.expected:
+        exp = json.load(open(args.expected, encoding="utf-8"))
+        for pol, m in metrics.items():
+            for k in ("macro_f1", "f1", "accuracy"):
+                a, b = m[k], exp["policies"][pol][k]
+                check("v3_match_%s_%s" % (pol, k),
+                      abs(a - b) <= args.tolerance, "%r vs %r" % (a, b))
+    print("wrote %s/recomputed.json" % args.outdir)
+    return 0 if all(ok_all) else 1
+
+
 def cmd_report(args):
     lines = ["# Experiment report", ""]
     for pat in args.inputs:
@@ -193,6 +276,16 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=20261123)
     p.add_argument("--out", default=None)
     p.set_defaults(fn=cmd_compare)
+    p = sub.add_parser("recompute")
+    p.add_argument("--raw-dump", required=True)
+    p.add_argument("--sequence-keys", required=True)
+    p.add_argument("--manifest", default=None)
+    p.add_argument("--expected", default=None)
+    p.add_argument("--tolerance", type=float, default=1e-9)
+    p.add_argument("--n-boot", type=int, default=10000)
+    p.add_argument("--seed", type=int, default=20261123)
+    p.add_argument("--outdir", default="experiments/recomputed")
+    p.set_defaults(fn=cmd_recompute)
     p = sub.add_parser("report")
     p.add_argument("inputs", nargs="+")
     p.add_argument("--out", default=None)
