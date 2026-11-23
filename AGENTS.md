@@ -28,7 +28,7 @@
 
 ## Git safety
 
-- Branch `research/consolidation-*`; never push to `main` directly, never force-push.
+- Work on `research/*` feature branches; merge into `main` via fast-forward only after quality gates pass; never force-push or rewrite history.
 - `git add` specific paths only (bracket filenames like `track0124[02].png`
   need literal-path handling). Review `git status` + diff before every commit.
 - Remote note: `origin` currently points to `pjazzy314159/thesis.git`, NOT

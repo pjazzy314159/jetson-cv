@@ -1,4 +1,4 @@
-# Quality report — 2026-11-23 (branch `research/consolidation-20261123`)
+# Quality report — 2026-11-23 (main; feature work merged per phase)
 
 ## Command
 
@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 84 passed**, 0 failed, 0 errors. Unit: 44 (benchmark_generators 4, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, run_schema 5, statistics 9). Integration: 40 (cli 10, consistency 2, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8). Total 84. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 94 passed**, 0 failed, 0 errors. Unit: 44 (benchmark_generators 4, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, run_schema 5, statistics 9). Integration: 50 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8). Total 94. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area

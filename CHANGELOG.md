@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (branch `research/phase23-canonical-closure`)
+
+- Canonical README scope (verified B2/B1 numbers, descriptive CI, auxiliary/blocked/future labels); broad 2026 proposal preserved in docs/history/ as superseded.
+- Reconstruction report distinguishes archival limits from resolved rerun.
+- Audit tooling is location-independent (repo root from file path).
+- Recompute verifies full provenance record, sequence binding, stats CIs; clean non-zero failures; 11 tamper/malformed regression tests.
+- One-time scratch scripts removed; consolidation README documents repeatables.
+- Quality report: 94 passed (44 unit + 50 integration), branch labels synced.
+
 ## Unreleased (branch `research/phase2-final-lock`)
 
 - Evidence states reconciled: MetaPKLot/Kim rows marked SECONDARY_EXTRACTION_RECORDED with table/page refs; duplicate placeholder rows removed; unverified mechanics quarantined.
