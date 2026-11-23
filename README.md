@@ -1136,3 +1136,36 @@ https://web.inf.ufpr.br/vri/databases/ufpr-alpr/license-agreement/
 | Multi-camera physical setup | Future work |
 | LiDAR | Future work |
 | Drone | Future work |
+
+---
+
+# 31. Research Workbench (consolidation, 2026-11-23)
+
+Local-first evaluation workbench on branch `research/consolidation-20261123`.
+
+## Quick start (Windows, no Jetson required)
+
+```text
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe dashboard/app.py
+```
+
+Then open `http://127.0.0.1:5000`.
+
+## What is implemented vs blocked
+
+- Implemented: occupancy replay evaluation (vendored B0/B1/B2/P1 harness),
+  occupancy/detection/dwell/benchmark metric library with golden tests,
+  run-record schema, Flask dashboard with honest NOT MEASURED / NOT AVAILABLE /
+  NOT VERIFIED states, CSV/JSON/Markdown export.
+- Measured: CNRPark-EXT + PKLot change-triggered occupancy replays (credit
+  package, provenance in `experiments/manifests/runs.json`); Jetson Nano e2e
+  latency percentiles; raw TensorRT trace as NOT VERIFIED evidence.
+- BLOCKED: detection/tracking/dwell/spot-extraction accuracy (no licensed
+  labels in repo); MetaPKLot baseline transcription (paper located, numbers
+  pending); PLds LODO fold (needs author access).
+- Future work: adaptive inference, edge/host split, YOLOv5n/v8n Nano comparison
+  (ultralytics/torchvision missing on device).
+
+See `AGENTS.md`, `docs/research/`, `reports/consolidation/preflight.md`.

@@ -1,0 +1,35 @@
+# AGENTS.md — repository conventions
+
+## Environment boundaries
+
+- Windows dev env: `.venv/` (Python 3.11). Install: `pip install -r requirements-dev.txt`.
+- Jetson-only deps (torch aarch64 wheels, TensorRT, `nvarguscamerasrc`) MUST NOT
+  enter `requirements-dev.txt` or be imported at module load in shared code.
+- `app.py` (CSI camera streamer) is Jetson-only and opens the camera at import;
+  do not import it in tests or the dashboard. Dashboard is `dashboard/app.py`.
+
+## Layout
+
+- `src/jetson_cv/` — evaluation toolkit (metrics, replay, schemas). Pure Python.
+- `dashboard/` — Flask UI reading `experiments/results/` + `experiments/manifests/`.
+- `experiments/results/` — COPIED small result JSONs with provenance in
+  `experiments/manifests/runs.json`. Never edit copied artifacts; update manifest.
+- `D:\research-data`, `D:\credit_submission` — READ-ONLY source archives.
+- Raw datasets / weights / engines / venvs / secrets are NEVER committed.
+
+## Tests
+
+- `pytest.ini` config; markers: `synthetic`, `integration`, `jetson`, `infra`.
+- `python -m pytest -q -m "not jetson and not infra"` — default gate.
+- Jetson tests only with live SSH + explicit opt-in.
+- Every metric needs a hand-computed golden test. Missing GT → ValueError,
+  UI shows "No valid evaluation labels available". Synthetic fixtures are
+  labelled `SYNTHETIC_TEST_FIXTURE` and excluded from headlines.
+
+## Git safety
+
+- Branch `research/consolidation-*`; never push to `main` directly, never force-push.
+- `git add` specific paths only (bracket filenames like `track0124[02].png`
+  need literal-path handling). Review `git status` + diff before every commit.
+- Remote note: `origin` currently points to `pjazzy314159/thesis.git`, NOT
+  `jetson-cv` — confirm push target before pushing.
