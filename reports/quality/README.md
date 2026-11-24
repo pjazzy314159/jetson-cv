@@ -1,4 +1,4 @@
-# Quality report — 2026-11-23 (main; feature work merged per phase)
+# Quality report — 2026-11-24 (main; feature work merged per phase)
 
 ## Command
 
@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 94 passed**, 0 failed, 0 errors. Unit: 44 (benchmark_generators 4, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, run_schema 5, statistics 9). Integration: 50 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8). Total 94. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 241 passed**, 0 failed, 0 errors. Unit: 188 (benchmark_generators 4, cadence 33, frame_source 27, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, statistics 9, video_frame_source 14). Integration: 53 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3). Total 241. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
@@ -19,11 +19,13 @@
 - Benchmark stats: percentile + warmup-exclusion golden-tested.
 - Dashboard: smoke-tested offline (all routes 200, NO_GT token, NOT VERIFIED quarantine, 404 on bad format).
 - FR-06: automated — accuracy without ground truth raises; UI shows token.
+- Runtime foundation (Phase 4.1): frame order/EOF/failed reads/resource cleanup/BGR validation, mocked video capture, ROI schema + polygon geometry, cadence validation/sampling, Python 3.6 static syntax/import check. Synthetic fixtures only; no camera. See `docs/research/runtime_contracts.md`.
 
 ## Skipped / blocked (honest, not silent)
 
 - `jetson` marker: no tests collected (device audit done via SSH, no on-device pytest run in this pass).
 - `infra` marker: no DB/service in project — nothing to test.
+- CSI/live camera: no adapter and no live-camera test in this phase; only deterministic offline runtime-foundation tests.
 - Lint/typecheck: no ruff/mypy config in repo; skipped (not applicable).
 
 ## Git/staging hygiene (this pass)

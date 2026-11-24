@@ -17,8 +17,15 @@ Single canonical plan. Historical thesis plans are superseded (see
 
 - [x] Offline replay (B0/B1/B2/P1), metrics, statistics, reaggregation CLI.
 - [x] Flask workbench with honest evidence states + export.
-- [ ] Live runtime frame acquisition + stable buffering (Jetson).
-- [ ] ROI configuration + validation tooling.
+- [x] Phase 4.1 frame-source contract + deterministic in-memory/video-file adapters
+  (no CSI adapter yet; no camera opened).
+- [x] Phase 4.1 versioned ROI schema v1 + validator (no real ROI polygons supplied;
+  no masking or crop extraction).
+- [x] Phase 4.1 explicit per-slot observation-cadence contract (frame-stride and
+  time-interval modes; deployment cadence unset).
+- [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
+- [ ] Real ROI annotation for the deployment camera + visual overlay review
+  (schema and validator already implemented).
 - [ ] B2 live inference integration (first working live baseline).
 - [ ] Per-slot state manager + periodic audit + structured event output.
 - [ ] Performance/resource telemetry (telemetered, not estimated).

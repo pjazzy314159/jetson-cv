@@ -92,6 +92,8 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
 
 - `src/jetson_cv/` — evaluation toolkit (metrics, paired bootstrap, replay,
   ablation runner, CLI). Pure Python; Jetson-only deps never imported at load.
+  `src/jetson_cv/runtime/` holds the Phase 4.1 frame-source, ROI, and
+  observation-cadence contracts only (no camera/B2 runtime yet).
 - `dashboard/app.py` — Flask workbench (overview, metrics, benchmark,
   literature, novelty, data quality, CSV/JSON/Markdown export).
 - `experiments/results/` — result artifacts (v1 credit copies, v2 relabelled,

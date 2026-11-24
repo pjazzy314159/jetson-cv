@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-24 — Phase 4.1 runtime foundation (frame source, ROI, cadence)
+
+- feat: `jetson_cv.runtime.frame_source` — platform-independent BGR `uint8`
+  frame contract with monotonic indices/capture timestamps, explicit EOF and
+  `FrameReadError` semantics, deterministic close, and no stale-frame fallback.
+- feat: deterministic `InMemoryFrameSource` and lazy-OpenCV
+  `VideoFileFrameSource` with explicit open/close, mocked-capture tests, clean
+  EOF, release-on-exception, and no invented timestamps or frame rates.
+- feat: versioned normalized-coordinate ROI schema v1 + validator with
+  duplicate-ID, dimension, range, degeneracy, and self-intersection rejection.
+  No real ROI polygons and no masking/crop extraction.
+- feat: explicit `frame_stride` and `time_interval` observation-cadence contract
+  with per-slot observation/skip counters and separate failed-read accounting.
+  Deployment cadence intentionally unset; B2 scheduling not implemented.
+- test: Python 3.6 static grammar/import-boundary check for the runtime package.
+- No CSI adapter, model loading, inference, B2 integration, or live-camera test.
+
 ## 2026-11-23 — Phase 3.1 consistency closure
 
 - Kim PRIMARY_SOURCE_VERIFIED vs MetaPKLot SECONDARY_EXTRACTION_RECORDED kept as distinct evidence states; thesis-defense wording removed.

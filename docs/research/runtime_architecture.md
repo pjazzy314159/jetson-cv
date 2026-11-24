@@ -5,8 +5,8 @@ is verified. Do not confuse replay metrics with live performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
-| 1 | Camera / video input | Partially implemented | CSI streamer exists (`app.py`) but opens the camera at import, has no buffering, recording, or ROI support; not a validated pipeline input |
-| 2 | Parking-space ROI configuration | Planned | Polygon/rotated-rect slot registry with validation tooling; no implementation |
+| 1 | Camera / video input | Partially implemented (no live adapter) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters implemented and tested (Phase 4.1, `src/jetson_cv/runtime/`); CSI streamer `app.py` still opens the camera at import and has no buffering, recording, ROI support, or CSI adapter |
+| 2 | Parking-space ROI configuration | Partially implemented (schema only) | Versioned normalized-coordinate schema v1 + validator implemented (polygon geometry, self-intersection, duplicate IDs); no real ROI polygons supplied; no masking or crop extraction |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; live controller + B3: planned |
 | 5 | Occupancy classifier | Implemented and verified (offline) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; TensorRT engine provenance NOT VERIFIED |
@@ -15,10 +15,33 @@ is verified. Do not confuse replay metrics with live performance.
 | 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
 | 9 | Local monitoring interface | Partially implemented | Flask workbench reads stored records (verified offline); live stream view: planned |
 
+## Phase 4.1 implemented foundation (2026-11-24)
+
+Implemented and tested offline on Windows (no camera, no Jetson run):
+
+- `jetson_cv.runtime.frame_source`: BGR `uint8` frame contract, monotonic
+  indices/capture timestamps, explicit EOF and `FrameReadError` behavior,
+  deterministic close.
+- `jetson_cv.runtime.adapters`: deterministic in-memory source and lazy-OpenCV
+  video-file source with mocked-capture tests. No CSI/GStreamer adapter.
+- `jetson_cv.runtime.roi`: versioned normalized-coordinate ROI schema v1 with
+  duplicate-ID, range, degeneracy, and self-intersection validation. No real
+  ROI polygons and no masking/cropping.
+- `jetson_cv.runtime.cadence`: explicit `frame_stride` / `time_interval`
+  observation contract with separate observation, skip, and failed-read
+  counters. The deployment cadence is deliberately unset.
+- Python 3.6 static grammar/import-boundary check for the runtime package.
+
+Still planned: CSI adapter, stable buffering, real ROI annotation, crop
+extraction, B2 live scheduler/classifier integration, per-slot state, live
+telemetry, and any live test. See `docs/research/runtime_contracts.md`.
+
 ## Suggested order (live baseline before B3)
 
-1. Frame acquisition + stable buffering (fix import-time camera open).
-2. ROI configuration + validation.
+1. Frame acquisition + stable buffering (fix import-time camera open;
+   frame-source contract/adapters exist, CSI + buffering pending).
+2. ROI configuration + validation (schema/validator exist; real annotations and
+   overlay review pending).
 3. B2 live inference integration (first working live baseline).
 4. Per-slot state + periodic audit + structured event output.
 5. Performance/resource telemetry.

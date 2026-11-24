@@ -1,0 +1,232 @@
+# Runtime foundation contracts — frame source, ROI schema, observation cadence
+
+Status: **Phase 4.1 foundation implemented and tested offline (Windows,
+Python 3.11)**. Python 3.6 grammar and import-boundary checks pass for the new
+runtime package.
+
+This document describes contracts only. It does **not** describe a working live
+system:
+
+- No CSI/GStreamer camera adapter exists.
+- No real ROI polygons have been supplied or derived.
+- No model, TensorRT engine, or B2 scheduler is integrated.
+- No live-camera or on-device test has been performed.
+- No temporal or decision equivalence with the offline CNRPark-EXT experiment
+  is claimed.
+
+## Module layout
+
+| Module | Purpose | Status |
+|---|---|---|
+| `src/jetson_cv/runtime/frame_source.py` | `Frame`, `FrameSource`, validation, EOF/error classes | Implemented |
+| `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (no CSI adapter) |
+| `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
+| `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
+| `reports/consolidation/check_py36_syntax.py` | Static 3.6 grammar/import check | Implemented |
+
+`jetson_cv/runtime/__init__.py` imports nothing, so importing the package never
+loads OpenCV, torch, TensorRT, GStreamer, or camera code.
+
+## 1. Frame-source contract
+
+A frame source yields `Frame` objects in source order.
+
+| Field | Contract |
+|---|---|
+| `index` | Zero-based `int`, assigned by the source, strictly increasing |
+| `image` | BGR `numpy.uint8` array, shape `(height, width, 3)`, positive dimensions |
+| `width`, `height` | Derived from `image.shape`; explicit, never inferred from config |
+| `capture_timestamp` | Finite seconds from a monotonic clock (`time.monotonic` by default); used for telemetry and, only in `time_interval` cadence, timing |
+| `source_timestamp` | Optional finite seconds carried from the source; descriptive only, never trusted for ordering or cadence |
+
+Lifecycle and failure semantics:
+
+| Situation | Behavior |
+|---|---|
+| Next frame available | `read()` returns a `Frame` |
+| End of stream | `read()` returns `None` (not an error, not a repeated frame) |
+| Read/decode failure | `read()` raises `FrameReadError`; no stale frame is returned |
+| Read after explicit `close()` | `FrameSourceClosedError` |
+| Adapter requiring `open()` is read first | `FrameSourceNotOpenError` |
+| `close()` | Idempotent; releases resources deterministically |
+| Context manager | `__enter__` opens; `__exit__` always closes |
+
+Invalid images (wrong rank, channel count, zero dimensions, non-`uint8` dtype)
+raise `FrameValidationError`. Timestamps are validated as finite numbers; string
+timestamps are rejected rather than coerced.
+
+## 2. Non-camera adapters
+
+### `InMemoryFrameSource`
+
+- Materializes and validates the supplied sequence eagerly.
+- Indices are owned by the source: `0, 1, 2, ...`.
+- Optional per-frame `source_timestamps`; length mismatch is rejected.
+- Injectable `clock` for deterministic capture timestamps in tests.
+- EOF returns `None` repeatedly; `close()` blocks further reads.
+
+This adapter is the deterministic replay/test path. It does not model frame
+drops or camera timing.
+
+### `VideoFileFrameSource`
+
+- `open()` is explicit and required before the first `read()`.
+- `cv2` is imported lazily inside `open()`; supplying `capture_factory` keeps
+  tests free of OpenCV and codecs.
+- Decoding contract: `grab()` false means end of stream; `retrieve()` false or
+  a non-BGR image raises `FrameReadError`.
+- Any exception during a read releases the capture; `close()` releases it too.
+- Frame indices come from decode order, never from file metadata.
+- `source_timestamp` is derived from `CAP_PROP_POS_MSEC` only when the value is
+  positive and finite; otherwise it is `None`. A reported `0` is treated as
+  "unavailable" because it cannot be distinguished from an absent timestamp.
+- `metadata()` reports `frame_count` and `fps` only when OpenCV reports usable
+  values. Missing or implausible values are `None`; they are never invented.
+- Video-file replay should use `frame_stride` cadence: file position/timing is
+  not a wall-clock capture clock.
+
+## 3. ROI configuration schema v1
+
+Coordinates are normalized to the reference frame using the only supported
+convention:
+
+`normalized_topleft_xy`
+
+- origin at the top-left corner,
+- x to the right, y downward,
+- `0.0` = left/top edge, `1.0` = right/bottom edge,
+- every coordinate must be inside `[0, 1]`.
+
+Strict JSON layout (unknown keys are rejected so typos are visible; `<...>`
+tokens below are schema placeholders, not literal JSON):
+
+```text
+{
+  "schema_version": 1,
+  "camera_id": "<source-identifier>",
+  "reference_frame": {"width": <positive-int>, "height": <positive-int>},
+  "coordinate_convention": "normalized_topleft_xy",
+  "slots": [
+    {
+      "slot_id": "<unique-slot-id>",
+      "polygon": [[<x>, <y>], [<x>, <y>], [<x>, <y>], ...]
+    }
+  ]
+}
+```
+
+No real parking-slot coordinates are committed. Tests use synthetic rectangles
+labelled `SYNTHETIC_TEST_FIXTURE`.
+
+Validation (`validate_roi_config` returns `(ok, problems)` and never raises;
+`parse_roi_config`/`load_roi_config` raise `ROIConfigError` with every problem):
+
+- `schema_version` must be exactly the integer `1` (bools/strings rejected).
+- `camera_id` must be a non-empty string.
+- `reference_frame.width`/`height` must be positive integers (bools and floats
+  rejected).
+- `coordinate_convention` must be `normalized_topleft_xy`.
+- `slots` must be a non-empty array with unique, non-empty `slot_id` values.
+- Each polygon needs at least three `[x, y]` vertices with finite numeric
+  coordinates inside `[0, 1]` (bools, NaN, and infinity rejected).
+- Repeated consecutive vertices are rejected.
+- Self-intersections (proper crossings, non-adjacent endpoint touches, and
+  collinear overlap) are rejected by a tested segment-intersection check.
+- Degenerate polygons with area `<= 1e-12` in normalized units are rejected.
+- Concave but simple polygons are accepted; convexity is not required.
+
+The validator intentionally does not mask, crop, warp, or resample anything.
+The classifier crop geometry is unchanged in this phase.
+
+Reuse note: `jetson_cv.metrics.geometry` provides polygon area and IoU but no
+self-intersection check, and it uses `from __future__ import annotations`
+(Python 3.7+). The runtime package therefore keeps this small standalone
+validator so every runtime module remains importable on Python 3.6.
+
+## 4. Observation-cadence contract
+
+Why it is explicit: the frozen B2 `audit=8` counts observations since the last
+classification, not seconds. Frame rate, per-slot scheduling, and dropped
+frames therefore change the wall-clock meaning of `audit`. The runtime must not
+invent an FPS or silently equate a live cadence with the offline dataset.
+
+The cadence config must state `mode` explicitly. There is no default mode,
+stride, interval, or FPS.
+
+### `frame_stride`
+
+```json
+{"mode": "frame_stride", "stride": 2}
+```
+
+A per-slot observation is emitted for every frame whose source-assigned
+zero-based index is a multiple of `stride` (`0, N, 2N, ...`). Capture
+timestamps are ignored for the sampling decision. This is the deterministic
+video/replay mode.
+
+### `time_interval`
+
+```json
+{"mode": "time_interval", "interval_seconds": 0.5}
+```
+
+A slot's first successful frame emits an observation. Afterwards an
+observation is emitted when:
+
+```text
+frame.capture_timestamp - last_emitted_capture_timestamp_for_slot >= interval_seconds
+```
+
+Only the monotonic capture clock assigned by the frame source is used; file
+timestamps and `source_timestamp` are never used. Timestamps must be
+non-decreasing in this mode or `CadenceConfigError` is raised. This mode is
+justified only for a source whose capture clock reflects real capture instants.
+
+### Accounting rules
+
+`ObservationCadenceSampler.observations_for(frame)`:
+
+- returns the tuple of slot IDs whose observation is emitted for that frame,
+- increments `frames_read`,
+- increments each due slot's observation count,
+- increments each non-due slot's per-slot `skipped` count,
+- increments `skipped_frames` when no slot is due,
+- rejects repeated/decreasing frame indices.
+
+A failed frame read produces no observation and no skip: the caller must call
+`note_failed_read()`, which increments only `failed_reads`. Per-slot
+observation counts, per-slot skips, skipped frames, and failed reads are kept
+separately in `stats()`.
+
+The deployment cadence is intentionally unset. Choosing it requires the camera
+and scene, and it must not be presented as temporally equivalent to the offline
+CNRPark-EXT experiment.
+
+## 5. Python 3.6 and import boundaries
+
+The runtime package is written for the Nano's Python 3.6.9: no dataclasses,
+`typing.Protocol`, walrus expressions, or `from __future__ import annotations`.
+
+`reports/consolidation/check_py36_syntax.py` statically parses every runtime
+module with `feature_version=(3, 6)` and additionally rejects:
+
+- `from __future__ import annotations`,
+- `dataclasses` imports,
+- `typing.Protocol`,
+- module-level imports of `cv2`, `torch`, `torchvision`, `tensorrt`, `gi`,
+  `gst`, `pycuda`, or the Jetson-only `app` module.
+
+Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open`) are
+allowed. This is a static check, not proof of on-device execution; no Jetson
+test was run in this phase.
+
+## 6. Explicit remaining blockers
+
+- No CSI/GStreamer adapter; no camera stream has been opened.
+- No real ROI polygons; annotation and visual overlay review are still needed.
+- No ROI masking/crop extraction is implemented, by design.
+- No B2 scheduler, classifier, weights, TensorRT engine, or state manager is
+  integrated.
+- No deployment cadence has been chosen.
+- No live or on-device validation exists; all evidence is offline unit and
+  integration testing on synthetic fixtures.
