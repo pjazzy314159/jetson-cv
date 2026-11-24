@@ -478,19 +478,35 @@ def record_comparison(counters, group, passed):
     return counters
 
 
+def _failed_key(group):
+    if group == "dataset":
+        return "dataset_failed"
+    if group == "audit_control":
+        return "audit_control_failed"
+    raise ValueError("unknown comparison group %r" % (group,))
+
+
 def record_failed_observation(counters, group):
     """Count an observation that raised before any comparison was produced.
 
     Failed observations increment only the group's failed count; they are
     never counted as successful (or any) comparisons. Returns ``counters``.
     """
-    if group == "dataset":
-        failed_key = "dataset_failed"
-    elif group == "audit_control":
-        failed_key = "audit_control_failed"
-    else:
-        raise ValueError("unknown comparison group %r" % (group,))
-    counters[failed_key] += 1
+    return record_failed_observations(counters, group, 1)
+
+
+def record_failed_observations(counters, group, count):
+    """Count ``count`` observations that produced no comparison.
+
+    Used for the unprocessed tail of an aborted sequence and for sequence-level
+    failures. Raises for a negative count. Never touches compared counts, so a
+    tail cannot be double counted as a comparison. Returns ``counters``.
+    """
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ValueError("count must be an integer, got %r" % (count,))
+    if count < 0:
+        raise ValueError("count must be >= 0, got %r" % (count,))
+    counters[_failed_key(group)] += count
     return counters
 
 
@@ -584,6 +600,204 @@ def _recording_classifier(model, torch_module, recorded):
     return classify
 
 
+def emit_report(report):
+    """Write one JSON report to stdout followed by a newline."""
+    json.dump(report, sys.stdout, indent=1)
+    sys.stdout.write("\n")
+
+
+def setup_step(report, stage, func):
+    """Run a pre-comparison setup step with an explicit NOT_RUN boundary.
+
+    Returns ``(True, value)`` on success. On exception the report is marked
+    ``NOT_RUN`` with zero compared observations and a structured error holding
+    the exact stage and original exception message; returns ``(False, None)``.
+    Setup failures happen before comparison execution and are never FAIL.
+    """
+    try:
+        return True, func()
+    except Exception as exc:
+        report["status"] = STATUS_NOT_RUN
+        report["match"] = False
+        report["total_compared_observations"] = 0
+        report["dataset_compared_observations"] = 0
+        report["audit_control_compared_observations"] = 0
+        report["dataset_failed_observations"] = 0
+        report["audit_control_failed_observations"] = 0
+        report["error"] = {
+            "stage": stage,
+            "message": "%s: %s" % (stage, exc),
+        }
+        return False, None
+
+
+def load_reference_module(path, module_loader=None):
+    """Load the hash-verified on-device reference module.
+
+    ``module_loader`` is an injection hook for host-side tests; when omitted
+    the module is imported from ``path`` without touching the repo copy.
+    """
+    if module_loader is not None:
+        return module_loader(path)
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "device_nano_replay", path
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot build import spec for %r" % (path,))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def reference_preprocess_crop(crop, cv2_module, np_module):
+    """Reference SmallCNN preprocessing (default resize, no explicit filter)."""
+    rgb = cv2_module.cvtColor(crop, cv2_module.COLOR_BGR2RGB)
+    resized = cv2_module.resize(rgb, (128, 128))
+    scaled = resized.astype(np_module.float32) / 255.0
+    return scaled.transpose(2, 0, 1)[np_module.newaxis, ...]
+
+
+def sequence_failure(counters, group, count, stage, exc):
+    """Record a sequence-level execution failure without any comparison.
+
+    All ``count`` planned observations are counted as failed exactly once and
+    the original stage/message is preserved in the returned sequence report.
+    """
+    record_failed_observations(counters, group, count)
+    return {
+        "error": "%s: %s" % (stage, exc),
+        "pass": False,
+        "obs": [],
+    }
+
+
+def compare_sequence(
+    group,
+    sequence,
+    reference_records,
+    reference_predictions,
+    reference_signals,
+    reference_diagnostics,
+    controller,
+    counters,
+    runtime_tensor=None,
+    reference_tensor=None,
+    runtime_signal=None,
+    array_equal=None,
+):
+    """Compare one chronological sequence, aborting on the first execution error.
+
+    A produced comparison is always recorded via ``record_comparison`` (so a
+    field mismatch counts as compared+failed and the sequence continues). An
+    execution error before a comparison can be produced aborts the sequence:
+    the failing observation and every unprocessed tail observation are counted
+    as failed exactly once, never as compared, and the controller state is not
+    reset or reconstructed. Returns ``{"obs", "aborted", "error"}``.
+    """
+    if group not in ("dataset", "audit_control"):
+        raise ValueError("unknown comparison group %r" % (group,))
+    if not isinstance(sequence, list) or not sequence:
+        raise ValueError("sequence must be a non-empty list")
+    if array_equal is None:
+        array_equal = _array_equal
+    obs = []
+    prediction_cursor = 0
+    aborted = False
+    error = None
+    for index, (crop, _label) in enumerate(sequence):
+        stage = "runtime_tensor"
+        try:
+            if runtime_tensor is not None:
+                new_tensor = runtime_tensor(crop)
+                stage = "reference_tensor"
+                ref_tensor = reference_tensor(crop)
+                stage = "tensor_equality"
+                tensor_equal = bool(array_equal(new_tensor, ref_tensor))
+            else:
+                tensor_equal = True
+            stage = "runtime_signal"
+            new_signal = runtime_signal(crop)
+            stage = "signal_equality"
+            signal_equal = bool(
+                array_equal(new_signal, reference_signals[index])
+            )
+            stage = "controller_observe"
+            result = controller.observe(crop)
+            stage = "reference_record"
+            ref = reference_records[index]
+            ref_diag = reference_diagnostics[index]
+            stage = "reference_prediction"
+            if bool(ref["invoked"]):
+                if prediction_cursor >= len(reference_predictions):
+                    raise ValueError("missing reference prediction")
+                ref_prediction = reference_predictions[prediction_cursor]
+                prediction_cursor += 1
+            else:
+                ref_prediction = None
+            stage = "comparison"
+            comparison = compare_observation(
+                {
+                    "signal_equal": signal_equal,
+                    "tensor_equal": tensor_equal,
+                    "prediction": ref_prediction,
+                    "invoked": bool(ref["invoked"]),
+                    "state": ref["state"],
+                    "change_score": ref_diag["change_score"],
+                    "reason": ref_diag["reason"],
+                    "observations_since_classification": (
+                        ref_diag["observations_since_classification"]
+                    ),
+                },
+                {
+                    "signal_equal": signal_equal,
+                    "tensor_equal": tensor_equal,
+                    "prediction": result.prediction,
+                    "invoked": result.invoked,
+                    "state": result.state,
+                    "change_score": result.change_score,
+                    "reason": result.reason,
+                    "observations_since_classification": (
+                        result.observations_since_classification
+                    ),
+                },
+            )
+        except Exception as exc:
+            aborted = True
+            error = "%s: %s" % (stage, exc)
+            record_failed_observation(counters, group)
+            tail = len(sequence) - index - 1
+            if tail > 0:
+                record_failed_observations(counters, group, tail)
+            obs.append({"index": index, "error": error, "pass": False})
+            break
+        record_comparison(counters, group, comparison["pass"])
+        obs.append(
+            {
+                "index": index,
+                "signal_equal": signal_equal,
+                "tensor_equal": tensor_equal,
+                "prediction_ref": ref_prediction,
+                "prediction_new": result.prediction,
+                "invoked_ref": bool(ref["invoked"]),
+                "invoked_new": result.invoked,
+                "state_ref": ref["state"],
+                "state_new": result.state,
+                "change_ref": ref_diag["change_score"],
+                "change_new": result.change_score,
+                "reason_ref": ref_diag["reason"],
+                "reason_new": result.reason,
+                "since_ref": ref_diag[
+                    "observations_since_classification"
+                ],
+                "since_new": result.observations_since_classification,
+                "pass": comparison["pass"],
+            }
+        )
+    return {"obs": obs, "aborted": aborted, "error": error}
+
+
 def _fail_report(limit, message, stage):
     return {
         "sample_selection": SAMPLE_SELECTION,
@@ -607,6 +821,24 @@ def _fail_report(limit, message, stage):
     }
 
 
+def _import_runtime_modules():
+    """Import the runtime modules lazily (setup stage; NOT_RUN on failure)."""
+    from jetson_cv.runtime.b2 import B2SlotController, compute_b2_signal
+    from jetson_cv.runtime.smallcnn import (
+        SmallCNNClassifier,
+        create_smallcnn_model,
+        preprocess_crop,
+    )
+
+    return {
+        "B2SlotController": B2SlotController,
+        "compute_b2_signal": compute_b2_signal,
+        "SmallCNNClassifier": SmallCNNClassifier,
+        "create_smallcnn_model": create_smallcnn_model,
+        "preprocess_crop": preprocess_crop,
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=9)
@@ -615,8 +847,7 @@ def main(argv=None):
         limit = parse_limit(args.limit)
     except ValueError as exc:
         report = _fail_report(args.limit, str(exc), "limit")
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 2
     report = {
         "sample_selection": SAMPLE_SELECTION,
@@ -658,8 +889,7 @@ def main(argv=None):
             "stage": "prerequisites",
             "message": "weight or reference SHA-256 mismatch; aborting",
         }
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -667,20 +897,6 @@ def main(argv=None):
     for candidate in (repo_src, os.path.join(SPOT_DIR, "..", "jetson-cv", "src")):
         if candidate not in sys.path:
             sys.path.insert(0, candidate)
-    # Imports are local to main() so --help works without dependencies.
-    import cv2
-    import numpy as np
-    import torch
-
-    from jetson_cv.runtime.b2 import (
-        B2SlotController,
-        compute_b2_signal,
-    )
-    from jetson_cv.runtime.smallcnn import (
-        SmallCNNClassifier,
-        create_smallcnn_model,
-        preprocess_crop,
-    )
 
     try:
         with io.open(MANIFEST_PATH, "rb") as handle:
@@ -691,8 +907,7 @@ def main(argv=None):
         ).hexdigest().lower()
     except (IOError, OSError, ValueError) as exc:
         report["error"] = {"stage": "manifest", "message": str(exc)}
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
     try:
         with io.open(CONFIG_PATH, "rb") as handle:
@@ -703,15 +918,13 @@ def main(argv=None):
         ).hexdigest().lower()
     except (IOError, OSError, ValueError) as exc:
         report["error"] = {"stage": "config", "message": str(exc)}
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
     try:
         validate_frozen_config(config)
     except ValueError as exc:
         report["error"] = {"stage": "config", "message": str(exc)}
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
     report["config"]["thr"] = config.get("thr")
     report["config"]["audit"] = config.get("audit")
@@ -719,8 +932,7 @@ def main(argv=None):
         samples = select_samples(manifest, limit)
     except ValueError as exc:
         report["error"] = {"stage": "selection", "message": str(exc)}
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
     report["manifest_key"] = samples[0]["manifest_key"]
     report["selection"] = [
@@ -738,52 +950,163 @@ def main(argv=None):
             "stage": "selection",
             "message": "selection has no observations",
         }
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+        emit_report(report)
         return 1
 
-    # Load reference module from the on-device path without importing the
-    # repo copy (hash-verified above).
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "device_nano_replay", REFERENCE_PATH
+    # ---- Setup boundary: any failure here is NOT_RUN (never FAIL/PASS). ----
+    ok, cv2_mod = setup_step(
+        report, "import_cv2", lambda: __import__("cv2")
     )
-    device_replay = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(device_replay)
-
-    net = create_smallcnn_model(torch_module=torch)
-    state = torch.load(WEIGHT_PATH, map_location="cpu")
-    net.load_state_dict(state, strict=True)
-    net.eval()
-    if not torch.cuda.is_available():
-        report["status"] = STATUS_NOT_RUN
-        report["error"] = {
-            "stage": "device",
-            "message": "CUDA required for Nano baseline run; aborting",
-        }
-        json.dump(report, sys.stdout, indent=1)
-        sys.stdout.write("\n")
+    if not ok:
+        emit_report(report)
         return 1
-    net = net.cuda()
+    ok, np_mod = setup_step(
+        report, "import_numpy", lambda: __import__("numpy")
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, torch_mod = setup_step(
+        report, "import_torch", lambda: __import__("torch")
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, runtime = setup_step(
+        report, "runtime_imports", _import_runtime_modules
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    B2SlotController = runtime["B2SlotController"]
+    compute_b2_signal = runtime["compute_b2_signal"]
+    SmallCNNClassifier = runtime["SmallCNNClassifier"]
+    create_smallcnn_model = runtime["create_smallcnn_model"]
+    preprocess_crop = runtime["preprocess_crop"]
+
+    ok, device_replay = setup_step(
+        report,
+        "reference_module",
+        lambda: load_reference_module(REFERENCE_PATH),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+
+    ok, reference_net = setup_step(
+        report,
+        "reference_model_create",
+        lambda: create_smallcnn_model(torch_module=torch_mod),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, state = setup_step(
+        report,
+        "weight_load",
+        lambda: torch_mod.load(WEIGHT_PATH, map_location="cpu"),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, _ignored = setup_step(
+        report,
+        "reference_state_dict",
+        lambda: reference_net.load_state_dict(state, strict=True),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, _ignored = setup_step(
+        report, "reference_eval", reference_net.eval
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, cuda_available = setup_step(
+        report,
+        "cuda_probe",
+        lambda: bool(torch_mod.cuda.is_available()),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    if not cuda_available:
+        report["status"] = STATUS_NOT_RUN
+        report["match"] = False
+        report["error"] = {
+            "stage": "cuda_probe",
+            "message": (
+                "cuda_probe: CUDA is required for the Nano baseline run; "
+                "refusing silent CPU fallback"
+            ),
+        }
+        emit_report(report)
+        return 1
+    ok, reference_net = setup_step(
+        report, "reference_cuda", reference_net.cuda
+    )
+    if not ok:
+        emit_report(report)
+        return 1
 
     recorded = []
-    reference_clf = _recording_classifier(net, torch, recorded)
+    ok, reference_clf = setup_step(
+        report,
+        "reference_classifier",
+        lambda: _recording_classifier(reference_net, torch_mod, recorded),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
 
-    adapter_model = create_smallcnn_model(torch_module=torch)
-    adapter_model.load_state_dict(state, strict=True)
-    adapter_model.eval()
-    adapter_model = adapter_model.cuda()
-    adapter = SmallCNNClassifier(adapter_model, torch, "cuda")
+    ok, adapter_model = setup_step(
+        report,
+        "adapter_model_create",
+        lambda: create_smallcnn_model(torch_module=torch_mod),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, _ignored = setup_step(
+        report,
+        "adapter_state_dict",
+        lambda: adapter_model.load_state_dict(state, strict=True),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, _ignored = setup_step(
+        report, "adapter_eval", adapter_model.eval
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, adapter_model = setup_step(
+        report, "adapter_cuda", adapter_model.cuda
+    )
+    if not ok:
+        emit_report(report)
+        return 1
+    ok, adapter = setup_step(
+        report,
+        "adapter_classifier",
+        lambda: SmallCNNClassifier(adapter_model, torch_mod, "cuda"),
+    )
+    if not ok:
+        emit_report(report)
+        return 1
 
+    # ---- Comparison execution starts here: failures below are FAIL. ----
     all_match = True
     counters = new_comparison_counters()
     status = STATUS_PASS
     for sample in samples:
+        seq_report = {"segment_index": sample["segment_index"], "obs": []}
         crops = []
         missing = None
         for rel in sample["rel_paths"]:
-            image = cv2.imread(os.path.join(SPOT_DIR, rel))
+            image = cv2_mod.imread(os.path.join(SPOT_DIR, rel))
             if image is None:
                 missing = rel
                 break
@@ -791,16 +1114,20 @@ def main(argv=None):
         if missing is not None:
             all_match = False
             status = STATUS_FAIL
-            counters["dataset_failed"] += sample["observation_count"]
-            report["sequences"].append(
-                {
-                    "segment_index": sample["segment_index"],
-                    "error": "cannot read crop %r" % missing,
-                    "obs": [],
-                }
+            seq_report.update(
+                sequence_failure(
+                    counters,
+                    "dataset",
+                    sample["observation_count"],
+                    "crop_read",
+                    ValueError("cannot read crop %r" % missing),
+                )
             )
+            report["sequences"].append(seq_report)
             continue
-        sequence = [(crop, lab) for crop, lab in zip(crops, sample["labels"])]
+        sequence = [
+            (crop, label) for crop, label in zip(crops, sample["labels"])
+        ]
         del recorded[:]
         try:
             ref_recs, _stages = device_replay.run_policy(
@@ -809,258 +1136,152 @@ def main(argv=None):
         except Exception as exc:
             all_match = False
             status = STATUS_FAIL
-            counters["dataset_failed"] += sample["observation_count"]
-            report["sequences"].append(
-                {
-                    "segment_index": sample["segment_index"],
-                    "error": "reference run_policy failed: %s" % (exc,),
-                    "obs": [],
-                }
+            seq_report.update(
+                sequence_failure(
+                    counters,
+                    "dataset",
+                    sample["observation_count"],
+                    "reference_run_policy",
+                    exc,
+                )
             )
+            report["sequences"].append(seq_report)
             continue
         ref_predictions = list(recorded)
-        ref_signals = [device_replay.sig_of(crop) for crop, _lab in sequence]
+        try:
+            ref_signals = [
+                device_replay.sig_of(crop) for crop, _label in sequence
+            ]
+        except Exception as exc:
+            all_match = False
+            status = STATUS_FAIL
+            seq_report.update(
+                sequence_failure(
+                    counters,
+                    "dataset",
+                    sample["observation_count"],
+                    "reference_signal",
+                    exc,
+                )
+            )
+            report["sequences"].append(seq_report)
+            continue
         try:
             ref_diagnostics = reconstruct_reference_diagnostics(
                 ref_signals, ref_recs
             )
-        except ValueError as exc:
+        except Exception as exc:
             all_match = False
             status = STATUS_FAIL
-            counters["dataset_failed"] += sample["observation_count"]
-            report["sequences"].append(
-                {
-                    "segment_index": sample["segment_index"],
-                    "error": "reference diagnostics failed: %s" % (exc,),
-                    "obs": [],
-                }
+            seq_report.update(
+                sequence_failure(
+                    counters,
+                    "dataset",
+                    sample["observation_count"],
+                    "reference_diagnostics",
+                    exc,
+                )
             )
+            report["sequences"].append(seq_report)
             continue
         controller = B2SlotController("CONFORMANCE", adapter)
-        seq_report = {"segment_index": sample["segment_index"], "obs": []}
-        prediction_cursor = 0
-        for index, (crop, _lab) in enumerate(sequence):
-            new_tensor = preprocess_crop(crop)
-            ref_rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
-            ref_resized = cv2.resize(ref_rgb, (128, 128))
-            ref_scaled = ref_resized.astype(np.float32) / 255.0
-            ref_nchw = ref_scaled.transpose(2, 0, 1)[np.newaxis, ...]
-            tensor_equal = bool(_array_equal(new_tensor, ref_nchw))
-            new_signal = compute_b2_signal(crop)
-            signal_equal = bool(_array_equal(new_signal, ref_signals[index]))
-            try:
-                result = controller.observe(crop)
-            except Exception as exc:
-                all_match = False
-                status = STATUS_FAIL
-                record_failed_observation(counters, "dataset")
-                seq_report["obs"].append(
-                    {
-                        "index": index,
-                        "error": "runtime observe failed: %s" % (exc,),
-                        "pass": False,
-                    }
-                )
-                continue
-            ref = ref_recs[index]
-            ref_diag = ref_diagnostics[index]
-            if bool(ref["invoked"]):
-                if prediction_cursor >= len(ref_predictions):
-                    all_match = False
-                    status = STATUS_FAIL
-                    record_failed_observation(counters, "dataset")
-                    seq_report["obs"].append(
-                        {
-                            "index": index,
-                            "error": "missing reference prediction",
-                            "pass": False,
-                        }
-                    )
-                    continue
-                ref_prediction = ref_predictions[prediction_cursor]
-                prediction_cursor += 1
-            else:
-                ref_prediction = None
-            comparison = compare_observation(
-                {
-                    "signal_equal": signal_equal,
-                    "tensor_equal": tensor_equal,
-                    "prediction": ref_prediction,
-                    "invoked": bool(ref["invoked"]),
-                    "state": ref["state"],
-                    "change_score": ref_diag["change_score"],
-                    "reason": ref_diag["reason"],
-                    "observations_since_classification": (
-                        ref_diag["observations_since_classification"]
-                    ),
-                },
-                {
-                    "signal_equal": signal_equal,
-                    "tensor_equal": tensor_equal,
-                    "prediction": result.prediction,
-                    "invoked": result.invoked,
-                    "state": result.state,
-                    "change_score": result.change_score,
-                    "reason": result.reason,
-                    "observations_since_classification": (
-                        result.observations_since_classification
-                    ),
-                },
-            )
-            record_comparison(counters, "dataset", comparison["pass"])
-            all_match = all_match and comparison["pass"]
-            if not comparison["pass"]:
-                status = STATUS_FAIL
-            seq_report["obs"].append(
-                {
-                    "index": index,
-                    "signal_equal": signal_equal,
-                    "tensor_equal": tensor_equal,
-                    "prediction_ref": ref_prediction,
-                    "prediction_new": result.prediction,
-                    "invoked_ref": bool(ref["invoked"]),
-                    "invoked_new": result.invoked,
-                    "state_ref": ref["state"],
-                    "state_new": result.state,
-                    "change_ref": ref_diag["change_score"],
-                    "change_new": result.change_score,
-                    "reason_ref": ref_diag["reason"],
-                    "reason_new": result.reason,
-                    "since_ref": ref_diag["observations_since_classification"],
-                    "since_new": result.observations_since_classification,
-                    "pass": comparison["pass"],
-                }
-            )
+        outcome = compare_sequence(
+            "dataset",
+            sequence,
+            ref_recs,
+            ref_predictions,
+            ref_signals,
+            ref_diagnostics,
+            controller,
+            counters,
+            runtime_tensor=preprocess_crop,
+            reference_tensor=lambda crop: reference_preprocess_crop(
+                crop, cv2_mod, np_mod
+            ),
+            runtime_signal=compute_b2_signal,
+            array_equal=_array_equal,
+        )
+        seq_report.update(outcome)
+        if outcome["aborted"] or not all(
+            row.get("pass") for row in outcome["obs"]
+        ):
+            all_match = False
+            status = STATUS_FAIL
         report["sequences"].append(seq_report)
 
     # Deterministic audit-control sequence: one repeated crop exercises the
-    # periodic audit without any change trigger.
+    # periodic audit without any change trigger. Any failure aborts the whole
+    # control sequence; the unprocessed tail is counted exactly once.
+    first_rel = samples[0]["rel_paths"][0]
     control_crops = None
-    control_obs = []
+    planned_control = AUDIT_CONTROL_LENGTH
+    control_stage = "audit_crop_read"
+    control_report = {}
     try:
-        first_rel = samples[0]["rel_paths"][0]
-        first_crop = cv2.imread(os.path.join(SPOT_DIR, first_rel))
+        first_crop = cv2_mod.imread(os.path.join(SPOT_DIR, first_rel))
         if first_crop is None:
             raise ValueError("cannot read audit-control crop %r" % first_rel)
         control_crops = build_audit_control(first_crop)
+        planned_control = len(control_crops)
         control_sequence = [(crop, 0) for crop in control_crops]
         del recorded[:]
+        control_stage = "audit_reference_run"
         control_ref_recs, _control_stages = device_replay.run_policy(
             control_sequence, reference_clf, "B2", config, None
         )
         control_ref_predictions = list(recorded)
+        control_stage = "audit_reference_signal"
         control_ref_signals = [
-            device_replay.sig_of(crop) for crop, _lab in control_sequence
+            device_replay.sig_of(crop) for crop, _label in control_sequence
         ]
+        control_stage = "audit_reference_diagnostics"
         control_ref_diagnostics = reconstruct_reference_diagnostics(
             control_ref_signals, control_ref_recs
         )
+        control_stage = "audit_compare"
         control_controller = B2SlotController("AUDIT_CONTROL", adapter)
-        control_cursor = 0
-        for index, (crop, _lab) in enumerate(control_sequence):
-            try:
-                control_result = control_controller.observe(crop)
-            except Exception as exc:
-                all_match = False
-                status = STATUS_FAIL
-                record_failed_observation(counters, "audit_control")
-                control_obs.append(
-                    {
-                        "index": index,
-                        "error": "runtime observe failed: %s" % (exc,),
-                        "pass": False,
-                    }
-                )
-                continue
-            control_ref = control_ref_recs[index]
-            control_diag = control_ref_diagnostics[index]
-            if bool(control_ref["invoked"]):
-                if control_cursor >= len(control_ref_predictions):
-                    all_match = False
-                    status = STATUS_FAIL
-                    record_failed_observation(counters, "audit_control")
-                    control_obs.append(
-                        {
-                            "index": index,
-                            "error": "missing reference prediction",
-                            "pass": False,
-                        }
-                    )
-                    continue
-                control_ref_prediction = control_ref_predictions[
-                    control_cursor
-                ]
-                control_cursor += 1
-            else:
-                control_ref_prediction = None
-            control_signal_equal = bool(
-                _array_equal(
-                    compute_b2_signal(crop), control_ref_signals[index]
-                )
-            )
-            control_comparison = compare_observation(
-                {
-                    "signal_equal": control_signal_equal,
-                    "tensor_equal": True,
-                    "prediction": control_ref_prediction,
-                    "invoked": bool(control_ref["invoked"]),
-                    "state": control_ref["state"],
-                    "change_score": control_diag["change_score"],
-                    "reason": control_diag["reason"],
-                    "observations_since_classification": (
-                        control_diag["observations_since_classification"]
-                    ),
-                },
-                {
-                    "signal_equal": control_signal_equal,
-                    "tensor_equal": True,
-                    "prediction": control_result.prediction,
-                    "invoked": control_result.invoked,
-                    "state": control_result.state,
-                    "change_score": control_result.change_score,
-                    "reason": control_result.reason,
-                    "observations_since_classification": (
-                        control_result.observations_since_classification
-                    ),
-                },
-            )
-            record_comparison(
-                counters, "audit_control", control_comparison["pass"]
-            )
-            all_match = all_match and control_comparison["pass"]
-            if not control_comparison["pass"]:
-                status = STATUS_FAIL
-            control_obs.append(
-                {
-                    "index": index,
-                    "invoked_ref": bool(control_ref["invoked"]),
-                    "invoked_new": control_result.invoked,
-                    "reason_ref": control_diag["reason"],
-                    "reason_new": control_result.reason,
-                    "since_ref": control_diag[
-                        "observations_since_classification"
-                    ],
-                    "since_new": (
-                        control_result.observations_since_classification
-                    ),
-                    "pass": control_comparison["pass"],
-                }
-            )
-        report["audit_control"] = {
+        outcome = compare_sequence(
+            "audit_control",
+            control_sequence,
+            control_ref_recs,
+            control_ref_predictions,
+            control_ref_signals,
+            control_ref_diagnostics,
+            control_controller,
+            counters,
+            runtime_tensor=None,
+            reference_tensor=None,
+            runtime_signal=compute_b2_signal,
+            array_equal=_array_equal,
+        )
+        control_obs = outcome["obs"]
+        passed = bool(control_obs) and not outcome["aborted"] and all(
+            row.get("pass") for row in control_obs
+        )
+        control_report = {
             "length": len(control_crops),
             "source_rel": first_rel,
             "obs": control_obs,
-            "pass": all(item["pass"] for item in control_obs),
+            "aborted": outcome["aborted"],
+            "error": outcome["error"],
+            "pass": passed,
         }
-        if not report["audit_control"]["pass"]:
+        if not passed:
             all_match = False
             status = STATUS_FAIL
     except Exception as exc:
         all_match = False
         status = STATUS_FAIL
-        planned = len(control_crops) if control_crops else 0
-        counters["audit_control_failed"] += max(0, planned - len(control_obs))
-        report["audit_control"] = {"error": str(exc), "pass": False}
+        record_failed_observations(counters, "audit_control", planned_control)
+        control_report = {
+            "length": planned_control,
+            "source_rel": first_rel,
+            "obs": [],
+            "aborted": True,
+            "error": "%s: %s" % (control_stage, exc),
+            "pass": False,
+        }
+    report["audit_control"] = control_report
 
     report["dataset_compared_observations"] = counters["dataset_compared"]
     report["audit_control_compared_observations"] = counters[
@@ -1084,9 +1305,6 @@ def main(argv=None):
     else:
         report["match"] = False
         if not report.get("error") and report["status"] == STATUS_FAIL:
-            # Execution failed after the comparison process started but left
-            # no top-level error; keep the sequence-level stage details and
-            # add a non-overwriting summary (never NOT_RUN here).
             report["error"] = {
                 "stage": "comparison",
                 "message": (
@@ -1095,8 +1313,7 @@ def main(argv=None):
                     "details"
                 ),
             }
-    json.dump(report, sys.stdout, indent=1)
-    sys.stdout.write("\n")
+    emit_report(report)
     return exit_code_for_status(report["status"])
 
 
