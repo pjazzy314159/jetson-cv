@@ -52,8 +52,8 @@ BLOCKED.
 **Laptop resize filter — the "BILINEAR" claim is withdrawn.** `sig_small`
 calls `img.convert("L").resize((32, 32))` with no `resample` argument
 (`src/jetson_cv/replay/_policies_vendored.py:26-28`), so Pillow applies its own
-default. That default is version-dependent: NEAREST before Pillow 9.1, and
-BICUBIC from 9.1 onward (`if resample is None: resample =
+default. That default is version-dependent: NEAREST in older versions, and
+BICUBIC in current versions (`if resample is None: resample =
 Resampling.BICUBIC` in the installed Pillow 12.2.0 source). BILINEAR is never
 the default, so the previous wording was not supported by the source.
 The exact historical laptop Pillow version is **NOT_VERIFIED**: the credit
@@ -61,7 +61,9 @@ package ships no environment export (`LAPTOP_INVENTORY.txt`: "Environment
 records: no conda env export on file") and no Pillow pin. The repository dev
 venv has Pillow 12.2.0, which is a current-environment fact, not evidence about
 the historical run. The historical filter is therefore: NEAREST or BICUBIC,
-with BICUBIC strongly implied by the recorded Python 3.11 laptop and never
+with BICUBIC strongly implied by the recorded Python 3.11 laptop
+(`LAPTOP_INVENTORY.txt:4`: "Windows 10 x64, NVIDIA RTX 2060 6 GB, Python 3.11,
+torch 2.11+CUDA", which constrains Pillow to a 3.11-compatible release) and never
 BILINEAR — but not confirmed by an archived record.
 
 **Nano resize filter — default, not explicit.** `sig_of` calls
@@ -99,7 +101,9 @@ The "58.6%" figure is therefore the B2 **identical-segment observation share**,
 and it reproduces exactly (58.57%). It is neither a per-observation invocation
 agreement nor a "small trigger difference": measured positionally, B2 `invoked`
 agrees on only 9,822/18,982 observations (**51.74%**) and B2 `state` on
-11,581/18,982 (61.01%). A ~41-point gated divergence means laptop B2 decisions
+11,581/18,982 (61.01%). These positional ratios concatenate sequences in file
+order, but 390/960 sequence pairs have unequal lengths between the dumps, so
+they are indicative only and no per-observation equivalence is claimed. A ~41-point gated divergence means laptop B2 decisions
 cannot stand in for Nano B2 decisions, and any live-path parity claim needs the
 live path's own evidence.
 
