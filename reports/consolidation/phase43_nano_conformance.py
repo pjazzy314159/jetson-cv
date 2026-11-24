@@ -22,11 +22,30 @@ What it does (read-only except for stdout JSON):
 
 Failure semantics: ``--limit`` must be a positive integer; empty selections,
 empty sequences, mismatched path/label counts, missing crops, hash mismatches,
-or unexpected B2 configuration never produce PASS. ``status`` is one of PASS
-(comparison ran and everything matched), FAIL (comparison ran and something
-mismatched, or a sample could not be read), or NOT_RUN (aborted before any
-comparison could execute). ``match`` is true only for PASS with at least one
-compared observation.
+or unexpected B2 configuration never produce PASS. ``status`` is one of:
+
+- ``PASS``: at least one observation comparison executed, every required
+  comparison passed, and all prerequisites passed.
+- ``FAIL``: any selected sample could not be read, any reference/runtime
+  execution failed after the comparison process started, any field mismatched,
+  or an audit-control comparison failed. A recorded execution failure stays
+  FAIL even when zero observations were successfully compared.
+- ``NOT_RUN``: prerequisites prevented the comparison process from starting
+  (hash mismatch, missing files, invalid frozen config, invalid/empty
+  selection, or unavailable required CUDA before inference).
+
+``match`` is true only for PASS. Both FAIL and NOT_RUN return non-zero.
+
+Comparison accounting: ``total_selected_observations`` counts the predeclared
+dataset selection. ``dataset_compared_observations`` and
+``audit_control_compared_observations`` count observations for which a
+comparison result was actually produced
+(``total_compared_observations`` is their sum). ``dataset_failed_observations``
+and ``audit_control_failed_observations`` count observations whose comparison
+failed plus observations that raised before any comparison could be produced
+(failed observations are never counted as successful comparisons).
+Sequence-level errors (unreadable crop, reference failure) count that
+sequence's selected observations as failed.
 
 Constraints: no installs, no weight/dataset copies, no camera, no services,
 no retraining, no threshold tuning. Python 3.6 compatible (no dataclasses,
@@ -318,6 +337,29 @@ def _close_enough(first, second, tolerance=CHANGE_TOLERANCE):
     return abs(first_number - second_number) <= tolerance
 
 
+def _as_binary_int(value):
+    """Normalize a prediction to a Python int class ID, or reject it.
+
+    Returns ``(normalized, valid)``. Python ``int`` 0/1 and NumPy integer
+    scalars 0/1 are valid (normalized to plain ``int``). Booleans, floats,
+    strings, arrays, ``None``, and values outside ``{0, 1}`` are invalid.
+    ``True`` is therefore never accepted as class 1.
+    """
+    if isinstance(value, bool):
+        return value, False
+    if isinstance(value, int):
+        return value, value in (0, 1)
+    try:
+        import numpy as _np
+
+        if isinstance(value, _np.integer):
+            normalized = int(value)
+            return normalized, normalized in (0, 1)
+    except ImportError:
+        pass
+    return value, False
+
+
 def compare_observation(reference, runtime, tolerance=CHANGE_TOLERANCE):
     """Compare one observation across all conformance fields.
 
@@ -326,6 +368,12 @@ def compare_observation(reference, runtime, tolerance=CHANGE_TOLERANCE):
     ``state``, ``change_score``, ``reason``,
     ``observations_since_classification``. Returns per-field booleans plus an
     overall ``pass`` that is true only when every field matches.
+
+    Predictions are strictly typed: for invoked observations both sides must
+    be genuine integer class IDs (Python ``int`` 0/1 or NumPy integer 0/1);
+    booleans, floats, strings, arrays, ``None``, and out-of-range values are
+    rejected. For retained observations both predictions must be exactly
+    ``None``.
     """
     signal_match = bool(reference.get("signal_equal")) and bool(
         runtime.get("signal_equal", True)
@@ -341,10 +389,10 @@ def compare_observation(reference, runtime, tolerance=CHANGE_TOLERANCE):
     if not ref_invoked and not new_invoked:
         prediction_match = ref_prediction is None and new_prediction is None
     elif ref_invoked and new_invoked:
+        ref_normalized, ref_valid = _as_binary_int(ref_prediction)
+        new_normalized, new_valid = _as_binary_int(new_prediction)
         prediction_match = (
-            ref_prediction in (0, 1)
-            and new_prediction in (0, 1)
-            and ref_prediction == new_prediction
+            ref_valid and new_valid and ref_normalized == new_normalized
         )
     else:
         prediction_match = False
@@ -394,6 +442,77 @@ def build_audit_control(crop, length=None):
     if crop is None:
         raise ValueError("audit-control crop is required")
     return [crop for _ in range(length)]
+
+
+def new_comparison_counters():
+    """Fresh comparison-accounting counters (pure; no I/O)."""
+    return {
+        "dataset_compared": 0,
+        "audit_control_compared": 0,
+        "dataset_failed": 0,
+        "audit_control_failed": 0,
+        "total_compared": 0,
+    }
+
+
+def record_comparison(counters, group, passed):
+    """Record one produced comparison for ``group``.
+
+    ``group`` is ``"dataset"`` or ``"audit_control"``. A produced comparison
+    always increments the group's compared count and the total; a failing one
+    additionally increments the group's failed count. Returns ``counters``.
+    """
+    if group == "dataset":
+        compared_key, failed_key = "dataset_compared", "dataset_failed"
+    elif group == "audit_control":
+        compared_key, failed_key = (
+            "audit_control_compared",
+            "audit_control_failed",
+        )
+    else:
+        raise ValueError("unknown comparison group %r" % (group,))
+    counters[compared_key] += 1
+    if not passed:
+        counters[failed_key] += 1
+    counters["total_compared"] += 1
+    return counters
+
+
+def record_failed_observation(counters, group):
+    """Count an observation that raised before any comparison was produced.
+
+    Failed observations increment only the group's failed count; they are
+    never counted as successful (or any) comparisons. Returns ``counters``.
+    """
+    if group == "dataset":
+        failed_key = "dataset_failed"
+    elif group == "audit_control":
+        failed_key = "audit_control_failed"
+    else:
+        raise ValueError("unknown comparison group %r" % (group,))
+    counters[failed_key] += 1
+    return counters
+
+
+def finalize_status(compared_total, all_match, execution_failed):
+    """Decide the final report status from pure comparison accounting.
+
+    - ``NOT_RUN``: nothing was compared and nothing failed (prerequisites
+      prevented the comparison process from starting).
+    - ``FAIL``: an execution failure was recorded, or a produced comparison
+      mismatched — even when zero observations were successfully compared.
+    - ``PASS``: at least one comparison executed and everything matched.
+    """
+    if compared_total <= 0 and not execution_failed:
+        return STATUS_NOT_RUN
+    if execution_failed or not all_match:
+        return STATUS_FAIL
+    return STATUS_PASS
+
+
+def exit_code_for_status(status):
+    """Process exit code agreeing with the final status (PASS is 0)."""
+    return 0 if status == STATUS_PASS else 1
 
 
 def sha256_file(path):
@@ -473,6 +592,10 @@ def _fail_report(limit, message, stage):
         "match": False,
         "total_selected_observations": 0,
         "total_compared_observations": 0,
+        "dataset_compared_observations": 0,
+        "audit_control_compared_observations": 0,
+        "dataset_failed_observations": 0,
+        "audit_control_failed_observations": 0,
         "environment": environment_report(),
         "weight": {},
         "reference": {},
@@ -502,6 +625,10 @@ def main(argv=None):
         "match": False,
         "total_selected_observations": 0,
         "total_compared_observations": 0,
+        "dataset_compared_observations": 0,
+        "audit_control_compared_observations": 0,
+        "dataset_failed_observations": 0,
+        "audit_control_failed_observations": 0,
         "environment": environment_report(),
         "weight": {},
         "reference": {},
@@ -650,7 +777,7 @@ def main(argv=None):
     adapter = SmallCNNClassifier(adapter_model, torch, "cuda")
 
     all_match = True
-    compared = 0
+    counters = new_comparison_counters()
     status = STATUS_PASS
     for sample in samples:
         crops = []
@@ -664,6 +791,7 @@ def main(argv=None):
         if missing is not None:
             all_match = False
             status = STATUS_FAIL
+            counters["dataset_failed"] += sample["observation_count"]
             report["sequences"].append(
                 {
                     "segment_index": sample["segment_index"],
@@ -681,6 +809,7 @@ def main(argv=None):
         except Exception as exc:
             all_match = False
             status = STATUS_FAIL
+            counters["dataset_failed"] += sample["observation_count"]
             report["sequences"].append(
                 {
                     "segment_index": sample["segment_index"],
@@ -698,6 +827,7 @@ def main(argv=None):
         except ValueError as exc:
             all_match = False
             status = STATUS_FAIL
+            counters["dataset_failed"] += sample["observation_count"]
             report["sequences"].append(
                 {
                     "segment_index": sample["segment_index"],
@@ -723,6 +853,7 @@ def main(argv=None):
             except Exception as exc:
                 all_match = False
                 status = STATUS_FAIL
+                record_failed_observation(counters, "dataset")
                 seq_report["obs"].append(
                     {
                         "index": index,
@@ -737,6 +868,7 @@ def main(argv=None):
                 if prediction_cursor >= len(ref_predictions):
                     all_match = False
                     status = STATUS_FAIL
+                    record_failed_observation(counters, "dataset")
                     seq_report["obs"].append(
                         {
                             "index": index,
@@ -775,7 +907,7 @@ def main(argv=None):
                     ),
                 },
             )
-            compared += 1
+            record_comparison(counters, "dataset", comparison["pass"])
             all_match = all_match and comparison["pass"]
             if not comparison["pass"]:
                 status = STATUS_FAIL
@@ -804,6 +936,7 @@ def main(argv=None):
     # Deterministic audit-control sequence: one repeated crop exercises the
     # periodic audit without any change trigger.
     control_crops = None
+    control_obs = []
     try:
         first_rel = samples[0]["rel_paths"][0]
         first_crop = cv2.imread(os.path.join(SPOT_DIR, first_rel))
@@ -823,13 +956,37 @@ def main(argv=None):
             control_ref_signals, control_ref_recs
         )
         control_controller = B2SlotController("AUDIT_CONTROL", adapter)
-        control_obs = []
         control_cursor = 0
         for index, (crop, _lab) in enumerate(control_sequence):
-            control_result = control_controller.observe(crop)
+            try:
+                control_result = control_controller.observe(crop)
+            except Exception as exc:
+                all_match = False
+                status = STATUS_FAIL
+                record_failed_observation(counters, "audit_control")
+                control_obs.append(
+                    {
+                        "index": index,
+                        "error": "runtime observe failed: %s" % (exc,),
+                        "pass": False,
+                    }
+                )
+                continue
             control_ref = control_ref_recs[index]
             control_diag = control_ref_diagnostics[index]
             if bool(control_ref["invoked"]):
+                if control_cursor >= len(control_ref_predictions):
+                    all_match = False
+                    status = STATUS_FAIL
+                    record_failed_observation(counters, "audit_control")
+                    control_obs.append(
+                        {
+                            "index": index,
+                            "error": "missing reference prediction",
+                            "pass": False,
+                        }
+                    )
+                    continue
                 control_ref_prediction = control_ref_predictions[
                     control_cursor
                 ]
@@ -867,7 +1024,9 @@ def main(argv=None):
                     ),
                 },
             )
-            compared += 1
+            record_comparison(
+                counters, "audit_control", control_comparison["pass"]
+            )
             all_match = all_match and control_comparison["pass"]
             if not control_comparison["pass"]:
                 status = STATUS_FAIL
@@ -899,28 +1058,46 @@ def main(argv=None):
     except Exception as exc:
         all_match = False
         status = STATUS_FAIL
+        planned = len(control_crops) if control_crops else 0
+        counters["audit_control_failed"] += max(0, planned - len(control_obs))
         report["audit_control"] = {"error": str(exc), "pass": False}
 
-    report["total_compared_observations"] = compared
-    if compared <= 0:
-        report["status"] = STATUS_NOT_RUN
-        report["match"] = False
-        report.setdefault("error", {}).update(
-            {"stage": "comparison", "message": "no observations compared"}
-        )
-    elif all_match and status != STATUS_FAIL:
-        report["status"] = STATUS_PASS
+    report["dataset_compared_observations"] = counters["dataset_compared"]
+    report["audit_control_compared_observations"] = counters[
+        "audit_control_compared"
+    ]
+    report["dataset_failed_observations"] = counters["dataset_failed"]
+    report["audit_control_failed_observations"] = counters[
+        "audit_control_failed"
+    ]
+    report["total_compared_observations"] = counters["total_compared"]
+    execution_failed = status == STATUS_FAIL
+    report["status"] = finalize_status(
+        counters["total_compared"], all_match, execution_failed
+    )
+    if report["status"] == STATUS_PASS:
         report["match"] = bool(
             report["weight"]["match"] and report["reference"]["match"]
         )
         if not report["match"]:
             report["status"] = STATUS_FAIL
     else:
-        report["status"] = STATUS_FAIL
         report["match"] = False
+        if not report.get("error") and report["status"] == STATUS_FAIL:
+            # Execution failed after the comparison process started but left
+            # no top-level error; keep the sequence-level stage details and
+            # add a non-overwriting summary (never NOT_RUN here).
+            report["error"] = {
+                "stage": "comparison",
+                "message": (
+                    "comparison started but produced no successful "
+                    "comparisons; see sequences/audit_control for stage "
+                    "details"
+                ),
+            }
     json.dump(report, sys.stdout, indent=1)
     sys.stdout.write("\n")
-    return 0 if report["status"] == STATUS_PASS else 1
+    return exit_code_for_status(report["status"])
 
 
 if __name__ == "__main__":
