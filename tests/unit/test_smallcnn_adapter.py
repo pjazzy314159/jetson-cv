@@ -7,6 +7,10 @@ to verify the exact reference structure without loading any checkpoint.
 """
 
 import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -148,25 +152,49 @@ def write_synthetic_weights(tmp_path, payload=b"SYNTHETIC_TEST_FIXTURE"):
 # Import boundaries / lazy imports.
 # ---------------------------------------------------------------------------
 
-def test_import_does_not_require_torch_or_cv2():
-    assert "torch" not in dir(smallcnn) or True
-    # Importing the module must not pull torch/cv2 into sys.modules by itself.
-    import sys
+def test_import_does_not_pull_torch_or_cv2():
+    """Genuinely isolated check: a fresh interpreter importing only the
+    adapter must not have torch/cv2 in sys.modules."""
+    repo_root = Path(__file__).resolve().parents[2]
+    env = dict(os.environ)
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(repo_root / "src") + (
+        os.pathsep + existing if existing else ""
+    )
+    code = (
+        "import sys\n"
+        "import jetson_cv.runtime.smallcnn\n"
+        "forbidden = [name for name in ('cv2', 'torch') "
+        "if name in sys.modules]\n"
+        "print(','.join(forbidden))\n"
+        "sys.exit(1 if forbidden else 0)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(repo_root),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        universal_newlines=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == ""
 
-    assert "torch" not in sys.modules or sys.modules["torch"] is not None
-    # The check below runs in a subprocess-free way: the module exposes lazy
-    # import helpers and no top-level torch/cv2 names.
-    source_path = smallcnn.__file__
-    text = open(source_path, encoding="utf-8").read()
-    top_level = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if line.startswith(("import ", "from ")):
-            top_level.append(stripped)
+
+def test_adapter_source_has_no_top_level_ml_imports():
+    from jetson_cv.runtime import smallcnn
+
+    text = Path(smallcnn.__file__).read_text(encoding="utf-8")
+    top_level = [
+        line.strip()
+        for line in text.splitlines()
+        if line.startswith(("import ", "from "))
+    ]
     assert not any(
         entry.startswith("import torch")
         or entry.startswith("import cv2")
         or entry.startswith("from torch")
+        or entry.startswith("from cv2")
         for entry in top_level
     )
 
