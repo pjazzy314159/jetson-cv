@@ -25,9 +25,11 @@ Only the default ``B2Config`` values reproduce the verified policy. Changing
 them is out of scope for this phase and must not be used for claims.
 
 Classifier contract: an injected callable receives the original validated BGR
-crop and returns a prediction (typically 0/1). Preprocessing and model loading
-are deliberately outside this module. If the classifier raises, controller
-state and counters are left unchanged so the caller can retry or report it.
+crop and must return a binary class ID (Python ``int`` 0/1 or a NumPy integer
+scalar 0/1). Anything else raises :class:`B2ClassifierError` before any state
+or counter is committed. Preprocessing and model loading are deliberately
+outside this module. If the classifier raises, controller state and counters
+are left unchanged so the caller can retry or report it.
 
 Python 3.6 compatible; ``cv2`` is imported lazily inside the signal function.
 """
@@ -64,9 +66,13 @@ class B2Config(object):
     """B2 threshold/audit configuration.
 
     Defaults are the frozen, verified Nano values. They are not tuned here.
+
+    Instances are immutable: attributes cannot be assigned or deleted after
+    construction. Controllers defensively copy any supplied config, so later
+    mutation attempts (which always fail) can never change a live policy.
     """
 
-    __slots__ = ("threshold", "audit_interval")
+    __slots__ = ("_threshold", "_audit_interval")
 
     def __init__(self, threshold=B2_THRESHOLD, audit_interval=B2_AUDIT_INTERVAL):
         if isinstance(threshold, bool) or not isinstance(
@@ -91,14 +97,90 @@ class B2Config(object):
             raise B2ConfigError(
                 "audit_interval must be > 0, got %r" % (audit_interval,)
             )
-        self.threshold = threshold_value
-        self.audit_interval = audit_interval
+        object.__setattr__(self, "_threshold", threshold_value)
+        object.__setattr__(self, "_audit_interval", audit_interval)
+
+    def __setattr__(self, name, value):
+        raise B2ConfigError(
+            "B2Config is immutable; cannot set %r" % (name,)
+        )
+
+    def __delattr__(self, name):
+        raise B2ConfigError(
+            "B2Config is immutable; cannot delete %r" % (name,)
+        )
+
+    @property
+    def threshold(self):
+        return self._threshold
+
+    @property
+    def audit_interval(self):
+        return self._audit_interval
 
     def __repr__(self):
         return "B2Config(threshold=%r, audit_interval=%r)" % (
-            self.threshold,
-            self.audit_interval,
+            self._threshold,
+            self._audit_interval,
         )
+
+    def __eq__(self, other):
+        if not isinstance(other, B2Config):
+            return NotImplemented
+        return (
+            self._threshold == other._threshold
+            and self._audit_interval == other._audit_interval
+        )
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return result
+        return not result
+
+    def __hash__(self):
+        return hash((self._threshold, self._audit_interval))
+
+
+def _copy_config(config):
+    """Defensively copy a config so controllers never share mutable state."""
+    if config is None:
+        return B2Config()
+    if not isinstance(config, B2Config):
+        raise B2ConfigError("config must be a B2Config or None")
+    return B2Config(
+        threshold=config.threshold, audit_interval=config.audit_interval
+    )
+
+
+def _validate_prediction(value, slot_id):
+    """Validate a classifier output and normalize it to a plain int.
+
+    Accepts Python ``int`` 0/1 and NumPy integer scalars 0/1. Everything else
+    (None, bools, other ints, floats incl. NaN/inf, strings, arrays, tensors
+    or any non-scalar) raises :class:`B2ClassifierError` before any state is
+    committed.
+    """
+    if isinstance(value, bool):
+        raise B2ClassifierError(
+            "classifier returned non-binary prediction %r for slot %r"
+            % (value, slot_id)
+        )
+    if isinstance(value, np.integer):
+        normalized = int(value)
+    elif isinstance(value, int):
+        normalized = value
+    else:
+        raise B2ClassifierError(
+            "classifier returned non-binary prediction %r for slot %r"
+            % (value, slot_id)
+        )
+    if normalized not in (0, 1):
+        raise B2ClassifierError(
+            "classifier returned non-binary prediction %r for slot %r"
+            % (value, slot_id)
+        )
+    return normalized
 
 
 class B2ObservationResult(object):
@@ -223,7 +305,7 @@ class B2SlotController(object):
     __slots__ = (
         "slot_id",
         "classifier",
-        "config",
+        "_config",
         "_last_classified_signal",
         "_state",
         "_observations_since_classification",
@@ -235,15 +317,17 @@ class B2SlotController(object):
         self.slot_id = _valid_slot_id(slot_id)
         if not callable(classifier):
             raise B2InputError("classifier must be callable")
-        if config is not None and not isinstance(config, B2Config):
-            raise B2ConfigError("config must be a B2Config or None")
         self.classifier = classifier
-        self.config = B2Config() if config is None else config
+        object.__setattr__(self, "_config", _copy_config(config))
         self._last_classified_signal = None
         self._state = None
         self._observations_since_classification = 0
         self._observation_count = 0
         self._invocation_count = 0
+
+    @property
+    def config(self):
+        return self._config
 
     @property
     def state(self):
@@ -299,11 +383,9 @@ class B2SlotController(object):
 
         prediction = None
         if invoked:
-            prediction = self.classifier(crop)
-            if prediction is None:
-                raise B2ClassifierError(
-                    "classifier returned None for slot %r" % (self.slot_id,)
-                )
+            prediction = _validate_prediction(
+                self.classifier(crop), self.slot_id
+            )
 
         self._observation_count += 1
         if invoked:
@@ -368,9 +450,7 @@ class B2MultiSlotController(object):
             seen.add(slot_id)
         if not callable(classifier):
             raise B2InputError("classifier must be callable")
-        if config is not None and not isinstance(config, B2Config):
-            raise B2ConfigError("config must be a B2Config or None")
-        self._config = B2Config() if config is None else config
+        object.__setattr__(self, "_config", _copy_config(config))
         self._classifier = classifier
         self._slot_ids = ids
         self._controllers = dict(
@@ -382,6 +462,10 @@ class B2MultiSlotController(object):
             )
             for slot_id in ids
         )
+
+    @property
+    def config(self):
+        return self._config
 
     @property
     def slot_ids(self):

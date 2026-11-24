@@ -153,6 +153,7 @@ def test_runtime_import_does_not_pull_optional_or_camera_modules():
         "import jetson_cv.runtime.roi\n"
         "import jetson_cv.runtime.cadence\n"
         "import jetson_cv.runtime.b2\n"
+        "import jetson_cv.runtime.smallcnn\n"
         "forbidden = [name for name in "
         "('cv2', 'torch', 'tensorrt', 'gi', 'gst', 'app') "
         "if name in sys.modules]\n"

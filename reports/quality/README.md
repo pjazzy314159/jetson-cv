@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 289 passed**, 0 failed, 0 errors. Unit: 234 (benchmark_generators 4, cadence 33, controller 31, frame_source 30, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, statistics 9, video_frame_source 14). Integration: 55 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2). Total 289. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 346 passed**, 0 failed, 0 errors. Unit: 290 (benchmark_generators 4, cadence 33, controller 31, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 346. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
@@ -21,12 +21,13 @@
 - FR-06: automated — accuracy without ground truth raises; UI shows token.
 - Runtime foundation (Phase 4.1): frame order/EOF/failed reads/resource cleanup/BGR validation, mocked video capture, ROI schema + polygon geometry, cadence validation/sampling, Python 3.6 static syntax/import check. Synthetic fixtures only; no camera. See `docs/research/runtime_contracts.md`.
 - B2 per-slot controller (Phase 4.2): frozen 32x32 signal, exact `d > 12.0` / audit-8 scheduling, last-classified comparison, slot isolation, transactional classifier failure, invalid-input rejection, deterministic golden sequences. Injected synthetic classifier only; no model or live inference.
+- B2 hardening + SmallCNN adapter (Phase 4.3, offline only): immutable config, binary prediction validation, exact reference SmallCNN + 128x128 preprocessing, hash-verified loader, CUDA/CPU device handling. Windows synthetic + fake-torch/model tests only. Nano weight re-verification + on-device conformance BLOCKED (Jetson unreachable; procedure predeclared in `reports/consolidation/phase43_nano_conformance.py`, NOT RUN).
 
 ## Skipped / blocked (honest, not silent)
 
-- `jetson` marker: no tests collected (device audit done via SSH, no on-device pytest run in this pass).
+- `jetson` marker: no tests collected (no on-device pytest run in this pass; Phase 4.3 Nano conformance additionally BLOCKED by unreachable Jetson).
 - `infra` marker: no DB/service in project — nothing to test.
-- CSI/live camera: no adapter and no live-camera test in this phase; only deterministic offline runtime-foundation tests.
+- CSI/live camera: no adapter and no live-camera test in this phase; only deterministic offline runtime tests.
 - Lint/typecheck: no ruff/mypy config in repo; skipped (not applicable).
 
 ## Git/staging hygiene (this pass)

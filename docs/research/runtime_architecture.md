@@ -8,9 +8,9 @@ is verified. Do not confuse replay metrics with live performance.
 | 1 | Camera / video input | Partially implemented (no live adapter) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters implemented and tested (Phase 4.1, `src/jetson_cv/runtime/`); CSI streamer `app.py` still opens the camera at import and has no buffering, recording, ROI support, or CSI adapter |
 | 2 | Parking-space ROI configuration | Partially implemented (schema only) | Versioned normalized-coordinate schema v1 + validator implemented (polygon geometry, self-intersection, duplicate IDs); no real ROI polygons supplied; no masking or crop extraction |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
-| 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with an injected classifier (Phase 4.2); live scheduler/model integration + B3: planned |
-| 5 | Occupancy classifier | Implemented and verified (offline) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; TensorRT engine provenance NOT VERIFIED |
-| 6 | Per-space state manager | Planned | Last-verified label/timestamp/state machine; replay-only today |
+| 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
+| 5 | Occupancy classifier | Partially implemented (offline adapter only) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; SmallCNN runtime adapter implemented offline with hash-verified loader (Windows fake-torch tests); Nano weight re-verification + on-device inference BLOCKED (Jetson unreachable); TensorRT engine provenance NOT VERIFIED |
+| 6 | Per-space state manager | Partially implemented (offline only) | Per-slot B2 state + audit counters exist offline (immutable, transactional); replay-only today; live state/event wiring: planned |
 | 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); live audit loop: planned |
 | 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
 | 9 | Local monitoring interface | Partially implemented | Flask workbench reads stored records (verified offline); live stream view: planned |
@@ -54,6 +54,29 @@ Implemented and tested offline on Windows (no camera, no model, no Jetson run):
 Still absent: classifier model loading, preprocessing, ROI crop extraction, CSI
 adapter, live scheduler wiring, and any live B2 validation. No temporal
 equivalence with the offline experiment is claimed.
+
+## Phase 4.3 SmallCNN adapter (2026-11-24, offline only — Nano BLOCKED)
+
+Implemented and tested offline on Windows (no camera, no Nano run):
+
+- `jetson_cv.runtime.b2` hardening: immutable `B2Config` (defensive copy per
+  controller), binary prediction validation (`int` 0/1 or NumPy integer,
+  normalized to plain `int`), transactional rejection of invalid outputs.
+- `jetson_cv.runtime.smallcnn`: exact reference SmallCNN + preprocessing
+  (BGR→RGB, 128×128 `INTER_LINEAR`, float32/255, NCHW batch-1, `no_grad`,
+  `argmax(1).item()`), hash-verified strict loader, explicit CUDA/CPU device
+  (CUDA refuses silent CPU fallback), no input mutation, no shared state.
+- Windows tests with synthetic fixtures + injected fake torch/model: architecture
+  structure/state-dict keys (real torch), loader integrity, preprocessing
+  exactness, deterministic inference, invalid-output rejection.
+- Nano conformance predeclared in
+  `reports/consolidation/phase43_nano_conformance.py` but NOT RUN: Jetson
+  unreachable (Tailscale starting; `jetson-ts`/`jetson-home` SSH timed out).
+  No weight re-verification, device/version check, or decision-parity result.
+
+Still absent: Nano weight/SHA re-verification, on-device inference, live B2
+integration, ROI crop extraction, CSI adapter, and any live validation. No
+accuracy, F1, benchmark, or energy claim.
 
 ## Suggested order (live baseline before B3)
 

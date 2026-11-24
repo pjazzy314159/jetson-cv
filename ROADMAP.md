@@ -25,6 +25,10 @@ Single canonical plan. Historical thesis plans are superseded (see
   time-interval modes; deployment cadence unset).
 - [x] Phase 4.2 frozen B2 per-slot controller + 32x32 signal, golden-tested
   offline with an injected classifier (no model loading or live integration).
+- [x] Phase 4.3 B2 hardening (immutable config, binary prediction validation) +
+  SmallCNN adapter, tested offline on Windows with synthetic fixtures and fake
+  torch/model doubles (Nano weight re-verification + on-device conformance
+  BLOCKED — Jetson unreachable, NOT RUN).
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).

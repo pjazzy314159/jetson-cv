@@ -22,10 +22,13 @@ Implemented and verified (committed evidence):
   per-observation dump + provenance + v3 metrics.
 - Component latency evidence (trigger 0.074 ms p50, classifier 5.57 ms p50).
 
-Partially implemented: dashboard, run manifests, statistics artifacts.
+Partially implemented: dashboard, run manifests, statistics artifacts, offline
+runtime foundation (frame source, ROI, cadence, B2 controller, SmallCNN
+adapter). Nano conformance for the adapter is predeclared but BLOCKED.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
-Blocked: PLds LODO, PKLot full recompute, power measurement.
+Blocked: PLds LODO, PKLot full recompute, power measurement, Nano SSH access
+for Phase 4.3 conformance (Tailscale starting 2026-11-24).
 
 ## Verified evidence (summary)
 
@@ -77,7 +80,7 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 289 tests, consistency audit clean.
+- Full offline gate green: 346 tests, consistency audit clean.
 
 ## Current limitations
 

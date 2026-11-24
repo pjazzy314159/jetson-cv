@@ -1,6 +1,24 @@
 # Changelog
 
-## 2026-11-24 — Phase 4.2 B2 per-slot controller
+## 2026-11-24 — Phase 4.3 SmallCNN adapter (offline; Nano conformance BLOCKED)
+
+- harden: `B2Config` immutable after construction; controllers defensively copy
+  configs; `controller.config` read-only; binary prediction validation (`int`
+  0/1 or NumPy integer, normalized to plain `int`; rejects `None`/bools/other
+  ints/floats/strings/arrays) with transactional failure semantics.
+- feat: `jetson_cv.runtime.smallcnn` — exact reference SmallCNN + preprocessing
+  (BGR→RGB, 128×128 `INTER_LINEAR`, float32/255, NCHW batch-1, `no_grad`,
+  `argmax(1).item()`); hash-verified strict loader with explicit CUDA/CPU
+  device (CUDA refuses silent fallback); no input mutation or shared state.
+- test: Windows synthetic + fake-torch/model tests (architecture, state-dict,
+  loader integrity, preprocessing exactness, deterministic inference,
+  invalid-output rejection); B2 hardening tests; import-boundary coverage.
+- docs: predeclared Nano conformance procedure + sample selection in
+  `reports/consolidation/phase43_nano_conformance.py`; NOT RUN — Jetson
+  unreachable (Tailscale starting; `jetson-ts`/`jetson-home` SSH timed out).
+  No weight re-verification, device check, or decision-parity claim.
+- No camera, ROI extraction, retraining, threshold tuning, TensorRT conversion,
+  benchmark rerun, accuracy/F1, or live-system claim.
 
 - feat: `jetson_cv.runtime.b2` — frozen Nano B2 signal (BGR->grayscale, explicit
   `INTER_LINEAR` 32x32 float32, 0-255 scale) and per-slot scheduler

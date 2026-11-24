@@ -1,8 +1,11 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
-Status: **Phase 4.1 foundation and Phase 4.2 B2 per-slot controller
-implemented and tested offline (Windows, Python 3.11)**. Python 3.6 grammar and
-import-boundary checks pass for the runtime package.
+Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, and Phase 4.3
+SmallCNN adapter implemented and tested offline (Windows, Python 3.11)**.
+Python 3.6 grammar and import-boundary checks pass for the runtime package.
+Nano offline conformance is **BLOCKED (NOT RUN)**: Jetson was unreachable
+(Tailscale starting; SSH to `jetson-ts`/`jetson-home` timed out), so no
+on-device execution has occurred.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -10,8 +13,9 @@ system:
 - No CSI/GStreamer camera adapter exists.
 - No real ROI polygons have been supplied or derived.
 - No crop extraction from full frames exists.
-- No model, TensorRT engine, or live B2 integration exists; the B2 per-slot
-  scheduler is an offline-tested component with an injected classifier.
+- No live B2 integration exists; the B2 per-slot scheduler is an offline-tested
+  component. The SmallCNN adapter is offline-tested with injected fakes on
+  Windows; Nano weight/decision conformance has NOT been run.
 - No live-camera or on-device test has been performed.
 - No temporal or decision equivalence with the offline CNRPark-EXT experiment
   is claimed.
@@ -24,7 +28,8 @@ system:
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (no CSI adapter) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
-| `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (injected classifier; no model/live integration) |
+| `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
+| `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; Nano conformance BLOCKED) |
 | `reports/consolidation/check_py36_syntax.py` | Static 3.6 grammar/import check | Implemented |
 
 `jetson_cv/runtime/__init__.py` imports nothing, so importing the package never
@@ -267,9 +272,14 @@ outside this module.
 
 The controller is transactional on classifier failure: the exception propagates,
 and observation/invocation counters, audit counter, state, and last classified
-signal remain unchanged, so a caller can retry the same observation. A
-classifier returning `None` is rejected the same way. Invalid observations are
-never counted as B2 observations.
+signal remain unchanged, so a caller can retry the same observation.
+
+`B2Config` is immutable after construction and controllers defensively copy it,
+so neither `controller.config` nor a retained external reference can change a
+live policy. Classifier outputs must be binary class IDs (`int` 0/1 or NumPy
+integer 0/1, normalized to plain `int`); `None`, bools, other ints, floats
+(including NaN/inf), strings, arrays, and non-scalar outputs raise
+`B2ClassifierError` before any state is committed.
 
 ### Multi-slot isolation
 
@@ -278,7 +288,39 @@ no shared signal, state, audit counter, or invocation counter. A slot that is no
 observed does not advance; observation selection remains the caller's job via
 `ObservationCadenceSampler`. No asynchronous scheduling or concurrency exists.
 
-## 6. Python 3.6 and import boundaries
+## 6. SmallCNN adapter (Phase 4.3, offline only)
+
+Implemented in `src/jetson_cv/runtime/smallcnn.py` for use as the injected
+classifier of the Phase 4.2 controller. Verified against
+`reports/device_audit/raw/nano_replay.py` (SHA-256
+`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`).
+
+- Exact `SmallCNN` structure (`f`: Conv(3,16,5/2/2)-ReLU-MaxPool2,
+  Conv(16,32,3/1/1)-ReLU-MaxPool2, Conv(32,64,3/1/1)-ReLU-AdaptiveAvgPool4;
+  `c`: Flatten-Linear(1024,64)-ReLU-Linear(64,2)); forward `c(f(x))`.
+- Exact preprocessing: BGR → RGB, 128×128 `INTER_LINEAR` (tested equal to the
+  reference default), float32/255, HWC → CHW, batch-1, `torch.from_numpy`,
+  explicit CUDA/CPU device, `torch.no_grad()`, `argmax(1).item()` → `int`
+  in `{0, 1}`. The input crop is never mutated (defensive copy + regression
+  test).
+- Weight integrity: explicit path + expected SHA-256 required; hash verified
+  before load; missing/unreadable/mismatched files refused; strict state-dict
+  load; `eval()` mode; explicit device. `device="cuda"` refuses silent CPU
+  fallback. Nano baseline path `/home/pjazzy/cls_full.pt`, SHA-256
+  `427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc`
+  (re-verification on Nano BLOCKED, see below).
+- No training, no shared model state across instances unless the caller shares
+  one explicitly, no ROI/camera/Flask coupling.
+
+Nano offline conformance (BLOCKED, NOT RUN): procedure and deterministic sample
+selection are predeclared in `reports/consolidation/phase43_nano_conformance.py`
+(sorted manifest keys, first key, first 2 segments, `--limit` observations each,
+per-sequence boundaries preserved; compares preprocessed tensors, predictions,
+B2 `change_score`/`invoked`/`reason`/state/audit counters). No Nano execution,
+weight re-verification, or decision-parity result exists yet. No accuracy, F1,
+benchmark, or energy claim is made from this phase.
+
+## 7. Python 3.6 and import boundaries
 
 The runtime package is written for the Nano's Python 3.6.9: no dataclasses,
 `typing.Protocol`, walrus expressions, or `from __future__ import annotations`.
@@ -292,18 +334,19 @@ module with `feature_version=(3, 6)` and additionally rejects:
 - module-level imports of `cv2`, `torch`, `torchvision`, `tensorrt`, `gi`,
   `gst`, `pycuda`, or the Jetson-only `app` module.
 
-Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open` and the B2
-signal function) are allowed. This is a static check, not proof of on-device
-execution; no Jetson test was run in this phase.
+Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open`, the B2
+signal function, and all SmallCNN/torch/cv2 use) are allowed. This is a static
+check, not proof of on-device execution; no Jetson test was run in this phase
+(conformance script is 3.6-parse-clean but UNEXECUTED).
 
-## 7. Explicit remaining blockers
+## 8. Explicit remaining blockers
 
 - No CSI/GStreamer adapter; no camera stream has been opened.
 - No real ROI polygons; annotation and visual overlay review are still needed.
 - No ROI masking/crop extraction is implemented, by design.
-- No model loading, classifier implementation, weights, TensorRT engine, or live
-  B2 integration exists. The B2 scheduler is offline-tested with an injected
-  classifier.
+- SmallCNN adapter exists offline only: no Nano weight re-verification, no
+  on-device inference, no live B2 integration, no TensorRT conversion.
 - No deployment cadence has been chosen.
 - No live or on-device validation exists; all evidence is offline unit and
-  integration testing on synthetic fixtures.
+  integration testing on synthetic fixtures. Nano conformance predeclared but
+  BLOCKED (Jetson unreachable).
