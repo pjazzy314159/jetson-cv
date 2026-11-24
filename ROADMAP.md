@@ -33,6 +33,9 @@ Single canonical plan. Historical thesis plans are superseded (see
   field-by-field comparison, audit-control sequence, PASS/FAIL/NOT_RUN
   semantics) with host-side regression tests; Nano execution still BLOCKED /
   NOT RUN (no SSH attempted in this phase).
+- [x] Phase 4.3.2 conformance diagnostic correctness (FAIL stays FAIL with zero
+  compared, separated dataset/audit accounting, strict prediction types) with
+  host-side regression tests; Nano execution still BLOCKED / NOT RUN.
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).

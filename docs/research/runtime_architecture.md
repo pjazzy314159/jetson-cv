@@ -106,6 +106,14 @@ The `smallcnn` import-boundary test now uses a subprocess-isolated check.
 Still BLOCKED: all Nano execution, weight re-verification, and decision parity.
 No accuracy, F1, benchmark, energy, FPS, or live-deployment claim.
 
+Phase 4.3.2 (correctness-only, NOT RUN) fixed harness diagnostics without
+touching policy, model, preprocessing, or sample selection: execution failures
+stay FAIL even with zero compared observations (NOT_RUN is pre-start only,
+stage reasons preserved), comparison/failed counts are split per dataset vs
+audit control with `total == dataset + audit_control`, and predictions are
+strictly typed (booleans rejected). Host-side regression coverage added; see
+`tests/unit/test_conformance_helpers.py`.
+
 ## Suggested order (live baseline before B3)
 
 1. Frame acquisition + stable buffering (fix import-time camera open;

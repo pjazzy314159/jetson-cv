@@ -1,6 +1,19 @@
 # Changelog
 
-## 2026-11-24 — Phase 4.3.1 hardened conformance harness (NOT RUN)
+## 2026-11-24 — Phase 4.3.2 conformance diagnostic correctness (NOT RUN)
+
+- fix: execution failures (missing crop, reference/runtime exception, field
+  mismatch, failed audit control) stay FAIL even with zero compared
+  observations; NOT_RUN is pre-start only; original stage reasons preserved;
+  both return non-zero with `match=False`.
+- fix: explicit `dataset_*` / `audit_control_*` compared+failed accounting
+  (`total == dataset + audit_control`); failed observations never counted as
+  comparisons; strict prediction types (bools/floats/strings/arrays rejected;
+  `None` only when both sides retained).
+- test: 13 new host-side regression tests (status semantics, prediction types,
+  accounting, exit-code agreement); all synthetic, no CUDA/Nano/weights.
+- No policy/model/preprocessing/selection change; no Jetson execution. Nano
+  conformance remains BLOCKED / NOT RUN.
 
 - harden: `reports/consolidation/phase43_nano_conformance.py` — strict
   `--limit`/selection/config/SHA prerequisite validation; per-observation

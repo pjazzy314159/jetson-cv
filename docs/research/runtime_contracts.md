@@ -326,12 +326,30 @@ and observations-since-classification counters. Prerequisites (weight + referenc
 SHA-256, frozen `thr` 12.0 / `audit` 8, manifest/config SHA-256, exact key /
 segment / path / count record) abort before inference on any mismatch.
 `--limit` must be a positive integer; empty selections, empty sequences,
-mismatched counts, and missing crops can never yield PASS. A separate
+mismatched counts, and missing crops can never yield PASS. Predictions are
+strictly typed (Python `int` 0/1 or NumPy integer 0/1; booleans, floats,
+strings, arrays, and `None`-for-invoked are rejected; retained observations
+must both be exactly `None`). A separate
 deterministic audit-control sequence (one repeated crop x10) exercises initial
 classification, seven retained observations, periodic audit at exactly the 9th
 observation, and counter reset. Results report `status` PASS/FAIL/NOT_RUN plus
 selected/compared observation counts; `match` is true only when at least one
-observation was compared and everything matched. No Nano execution, weight
+observation was compared and everything matched.
+
+Phase 4.3.2 corrected two diagnostic defects without changing policy, model,
+preprocessing, or sample selection: (a) a recorded execution failure (missing
+crop, reference/runtime exception, field mismatch, failed audit control) stays
+FAIL even when zero observations were successfully compared — only
+prerequisite aborts before the comparison process starts are NOT_RUN, and the
+original stage reason is never overwritten with a generic message; both FAIL
+and NOT_RUN return non-zero with `match=False`. (b) Comparison accounting is
+explicit: `dataset_compared_observations` and
+`audit_control_compared_observations` count only produced comparisons
+(`total_compared_observations` is always their sum), while
+`dataset_failed_observations` / `audit_control_failed_observations` count
+failed comparisons plus observations that raised before any comparison
+(failed observations are never counted as comparisons; sequence-level errors
+count that sequence's selected observations as failed). No Nano execution, weight
 re-verification, or decision-parity result exists yet. No accuracy, F1,
 benchmark, or energy claim is made from this phase.
 
