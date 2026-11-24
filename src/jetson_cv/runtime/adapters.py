@@ -44,13 +44,19 @@ class InMemoryFrameSource(FrameSource):
     "no source timestamp". ``clock`` is injectable for deterministic capture
     timestamps in tests.
 
-    The sequence is materialized and validated eagerly, so an invalid image
-    fails at construction instead of halfway through a run.
+    The sequence is materialized, validated, and **snapshotted** eagerly, so an
+    invalid image fails at construction and later caller mutation of an input
+    array cannot change replay data. Indices are owned by the source and start
+    at 0. Optional ``source_timestamps`` (seconds) are copied and carried per
+    frame; ``None`` entries mean "no source timestamp". ``clock`` is injectable
+    for deterministic capture timestamps in tests.
     """
 
     def __init__(self, images, source_timestamps=None, clock=None):
         FrameSource.__init__(self, clock=clock)
-        self._images = [validate_frame_image(image) for image in images]
+        self._images = [
+            validate_frame_image(image).copy() for image in images
+        ]
         if source_timestamps is None:
             self._source_timestamps = [None] * len(self._images)
         else:

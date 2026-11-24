@@ -1,15 +1,17 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
-Status: **Phase 4.1 foundation implemented and tested offline (Windows,
-Python 3.11)**. Python 3.6 grammar and import-boundary checks pass for the new
-runtime package.
+Status: **Phase 4.1 foundation and Phase 4.2 B2 per-slot controller
+implemented and tested offline (Windows, Python 3.11)**. Python 3.6 grammar and
+import-boundary checks pass for the runtime package.
 
 This document describes contracts only. It does **not** describe a working live
 system:
 
 - No CSI/GStreamer camera adapter exists.
 - No real ROI polygons have been supplied or derived.
-- No model, TensorRT engine, or B2 scheduler is integrated.
+- No crop extraction from full frames exists.
+- No model, TensorRT engine, or live B2 integration exists; the B2 per-slot
+  scheduler is an offline-tested component with an injected classifier.
 - No live-camera or on-device test has been performed.
 - No temporal or decision equivalence with the offline CNRPark-EXT experiment
   is claimed.
@@ -22,6 +24,7 @@ system:
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (no CSI adapter) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
+| `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (injected classifier; no model/live integration) |
 | `reports/consolidation/check_py36_syntax.py` | Static 3.6 grammar/import check | Implemented |
 
 `jetson_cv/runtime/__init__.py` imports nothing, so importing the package never
@@ -59,9 +62,11 @@ timestamps are rejected rather than coerced.
 
 ### `InMemoryFrameSource`
 
-- Materializes and validates the supplied sequence eagerly.
+- Materializes, validates, and **snapshots** the supplied sequence eagerly.
+- Caller mutation of an input array or timestamp list after construction cannot
+  change replay data.
 - Indices are owned by the source: `0, 1, 2, ...`.
-- Optional per-frame `source_timestamps`; length mismatch is rejected.
+- Optional per-frame `source_timestamps` are copied; length mismatch is rejected.
 - Injectable `clock` for deterministic capture timestamps in tests.
 - EOF returns `None` repeatedly; `close()` blocks further reads.
 
@@ -202,7 +207,78 @@ The deployment cadence is intentionally unset. Choosing it requires the camera
 and scene, and it must not be presented as temporally equivalent to the offline
 CNRPark-EXT experiment.
 
-## 5. Python 3.6 and import boundaries
+Frame-stride decisions ignore capture timestamps entirely (including backwards
+jumps); this avoids wall-clock dependencies in replay. The default in-memory
+clock is monotonic, and `time_interval` cadence rejects backwards timestamps.
+
+## 5. B2 per-slot controller (Phase 4.2)
+
+Implemented in `src/jetson_cv/runtime/b2.py` as an offline-tested component.
+It reproduces the verified Nano B2 policy from
+`reports/device_audit/raw/nano_replay.py` (SHA-256
+`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`) without
+camera access, ROI cropping, model loading, or inference.
+
+### Signal
+
+```text
+gray   = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+signal = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_LINEAR)
+signal = signal.astype(np.float32)      # 0-255 scale, no normalization
+d      = float(np.abs(signal - last_classified_signal).mean())
+```
+
+The interpolation argument is explicit and tested to match the OpenCV 4.1.1
+no-argument default (`INTER_LINEAR`) on the development OpenCV version. Grayscale
+conversion and arithmetic are unchanged from the Nano reference. Comparison is
+against the last **classified** signal, not the previous observation.
+
+### Scheduling
+
+Frozen defaults: `threshold = 12.0`, `audit_interval = 8`. For each slot
+independently:
+
+1. The first observation always classifies.
+2. Every subsequent observation computes the change score.
+3. Classify when `d > 12.0` (**strictly** greater; equality does not trigger).
+4. Increment the audit counter once per observation.
+5. Classify when the counter reaches 8 (the eighth observation after the last
+   classification).
+6. Every classification resets the counter to zero.
+7. `last_classified_signal` and state update only when classification succeeds.
+
+If a change trigger and the audit threshold coincide, one classification runs,
+the reason is reported as `change`, and the counter is reset. Timestamps are not
+used in any B2 decision. `audit=8` counts observations, never seconds.
+
+### Result and failure semantics
+
+`B2ObservationResult` carries `slot_id`, per-slot zero-based
+`observation_index`, `change_score`
+(`None` on the first observation), `invoked`, `reason` (`first_observation`,
+`change`, `periodic_audit`, `retained`), `prediction` (`None` when retained),
+`state`, `observations_since_classification`, `invocation_count`, and
+`observation_count`.
+
+Crops are validated as BGR `uint8` `(H, W, 3)` with positive dimensions; missing
+crops, invalid slot IDs, and missing callables are rejected. The injected
+classifier receives the original validated BGR crop. Classifier preprocessing is
+outside this module.
+
+The controller is transactional on classifier failure: the exception propagates,
+and observation/invocation counters, audit counter, state, and last classified
+signal remain unchanged, so a caller can retry the same observation. A
+classifier returning `None` is rejected the same way. Invalid observations are
+never counted as B2 observations.
+
+### Multi-slot isolation
+
+`B2MultiSlotController` holds one `B2SlotController` per unique slot ID. There is
+no shared signal, state, audit counter, or invocation counter. A slot that is not
+observed does not advance; observation selection remains the caller's job via
+`ObservationCadenceSampler`. No asynchronous scheduling or concurrency exists.
+
+## 6. Python 3.6 and import boundaries
 
 The runtime package is written for the Nano's Python 3.6.9: no dataclasses,
 `typing.Protocol`, walrus expressions, or `from __future__ import annotations`.
@@ -216,17 +292,18 @@ module with `feature_version=(3, 6)` and additionally rejects:
 - module-level imports of `cv2`, `torch`, `torchvision`, `tensorrt`, `gi`,
   `gst`, `pycuda`, or the Jetson-only `app` module.
 
-Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open`) are
-allowed. This is a static check, not proof of on-device execution; no Jetson
-test was run in this phase.
+Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open` and the B2
+signal function) are allowed. This is a static check, not proof of on-device
+execution; no Jetson test was run in this phase.
 
-## 6. Explicit remaining blockers
+## 7. Explicit remaining blockers
 
 - No CSI/GStreamer adapter; no camera stream has been opened.
 - No real ROI polygons; annotation and visual overlay review are still needed.
 - No ROI masking/crop extraction is implemented, by design.
-- No B2 scheduler, classifier, weights, TensorRT engine, or state manager is
-  integrated.
+- No model loading, classifier implementation, weights, TensorRT engine, or live
+  B2 integration exists. The B2 scheduler is offline-tested with an injected
+  classifier.
 - No deployment cadence has been chosen.
 - No live or on-device validation exists; all evidence is offline unit and
   integration testing on synthetic fixtures.

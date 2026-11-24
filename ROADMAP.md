@@ -23,6 +23,8 @@ Single canonical plan. Historical thesis plans are superseded (see
   no masking or crop extraction).
 - [x] Phase 4.1 explicit per-slot observation-cadence contract (frame-stride and
   time-interval modes; deployment cadence unset).
+- [x] Phase 4.2 frozen B2 per-slot controller + 32x32 signal, golden-tested
+  offline with an injected classifier (no model loading or live integration).
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-24 — Phase 4.2 B2 per-slot controller
+
+- feat: `jetson_cv.runtime.b2` — frozen Nano B2 signal (BGR->grayscale, explicit
+  `INTER_LINEAR` 32x32 float32, 0-255 scale) and per-slot scheduler
+  (`d > 12.0`, first observation classified, audit every 8 observations, every
+  classification resets the counter).
+- feat: independent per-slot state/counters, structured observation results, and
+  transactional classifier-failure behavior (no state/counter corruption).
+- feat: thin multi-slot controller with unique slots and no shared scheduler
+  state; observation selection remains the cadence sampler's job.
+- test: golden B2 decisions (threshold equality, last-classified comparison,
+  audit timing, change/audit coincidence), slot isolation, invalid input,
+  classifier failure, and determinism.
+- test: in-memory adapter now snapshots input arrays/timestamps (explicit
+  ownership contract) and default-clock monotonicity is covered.
+- No model loading, preprocessing, crop extraction, CSI adapter, live inference,
+  or live B2 validation.
+
 ## 2026-11-24 — Phase 4.1 runtime foundation (frame source, ROI, cadence)
 
 - feat: `jetson_cv.runtime.frame_source` — platform-independent BGR `uint8`

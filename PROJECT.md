@@ -77,7 +77,7 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 241 tests, consistency audit clean.
+- Full offline gate green: 289 tests, consistency audit clean.
 
 ## Current limitations
 

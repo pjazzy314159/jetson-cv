@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 241 passed**, 0 failed, 0 errors. Unit: 188 (benchmark_generators 4, cadence 33, frame_source 27, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, statistics 9, video_frame_source 14). Integration: 53 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3). Total 241. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 289 passed**, 0 failed, 0 errors. Unit: 234 (benchmark_generators 4, cadence 33, controller 31, frame_source 30, geometry 8, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, statistics 9, video_frame_source 14). Integration: 55 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2). Total 289. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
@@ -20,6 +20,7 @@
 - Dashboard: smoke-tested offline (all routes 200, NO_GT token, NOT VERIFIED quarantine, 404 on bad format).
 - FR-06: automated — accuracy without ground truth raises; UI shows token.
 - Runtime foundation (Phase 4.1): frame order/EOF/failed reads/resource cleanup/BGR validation, mocked video capture, ROI schema + polygon geometry, cadence validation/sampling, Python 3.6 static syntax/import check. Synthetic fixtures only; no camera. See `docs/research/runtime_contracts.md`.
+- B2 per-slot controller (Phase 4.2): frozen 32x32 signal, exact `d > 12.0` / audit-8 scheduling, last-classified comparison, slot isolation, transactional classifier failure, invalid-input rejection, deterministic golden sequences. Injected synthetic classifier only; no model or live inference.
 
 ## Skipped / blocked (honest, not silent)
 

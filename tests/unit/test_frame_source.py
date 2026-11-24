@@ -98,6 +98,35 @@ def test_in_memory_rejects_invalid_image_at_construction():
 
 
 @pytest.mark.synthetic
+def test_in_memory_snapshots_input_images():
+    """Caller mutation after construction must not change replay data."""
+    first = bgr(10)
+    second = bgr(20)
+    source = InMemoryFrameSource([first, second])
+
+    first[0, 0, 0] = 99
+    second[:] = 77
+
+    assert int(source.read().image[0, 0, 0]) == 10
+    assert int(source.read().image[0, 0, 0]) == 20
+
+
+@pytest.mark.synthetic
+def test_in_memory_copies_source_timestamps():
+    timestamps = [1.0, 2.0]
+    source = InMemoryFrameSource([bgr(), bgr()], source_timestamps=timestamps)
+    timestamps[0] = 99.0
+    assert source.read().source_timestamp == pytest.approx(1.0)
+
+
+def test_in_memory_default_clock_is_monotonic():
+    source = InMemoryFrameSource([bgr() for _ in range(20)])
+    timestamps = [frame.capture_timestamp for frame in source]
+    assert timestamps == sorted(timestamps)
+    assert all(isinstance(value, float) for value in timestamps)
+
+
+@pytest.mark.synthetic
 def test_in_memory_close_is_idempotent_and_blocks_reads():
     source = InMemoryFrameSource([bgr()])
     source.close()
