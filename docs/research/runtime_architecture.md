@@ -114,6 +114,15 @@ audit control with `total == dataset + audit_control`, and predictions are
 strictly typed (booleans rejected). Host-side regression coverage added; see
 `tests/unit/test_conformance_helpers.py`.
 
+Phase 4.3.3 (correctness-only, NOT RUN) moved every per-observation diagnostic
+step into the exception boundary, aborts a sequence at the first failed
+observation (failed point + unprocessed tail counted once as failed, never
+compared, controller state untouched, fresh controller for the next sequence),
+and wraps dependency/model/reference-module/weight/CUDA/adapter setup as
+`NOT_RUN` with structured stage errors. Reference signal and reference-policy
+failures now always produce JSON reports. No policy/model/preprocessing/
+selection/audit-protocol change; Nano execution remains NOT RUN.
+
 ## Suggested order (live baseline before B3)
 
 1. Frame acquisition + stable buffering (fix import-time camera open;

@@ -353,6 +353,23 @@ count that sequence's selected observations as failed). No Nano execution, weigh
 re-verification, or decision-parity result exists yet. No accuracy, F1,
 benchmark, or energy claim is made from this phase.
 
+Phase 4.3.3 tightened execution boundaries without changing policy, model,
+preprocessing, sample selection, or the audit protocol. Every per-observation
+diagnostic step (runtime preprocessing, reference preprocessing, runtime B2
+signal, signal equality, reference prediction lookup, controller observation,
+comparison) now sits inside one exception boundary that preserves the exact
+stage and message. A failure before a comparison can be produced aborts the
+current sequence: the failing observation and every unprocessed tail
+observation are counted as failed exactly once, never as compared, and the
+controller is not reset or reconstructed. The next independent sequence starts
+with a fresh controller; no automatic retry exists. Reference signal generation
+and reference-policy execution failures are sequence-level failures that still
+emit JSON. All dependency import, reference-module load, model creation,
+weight/state-dict load, CUDA probe/move, and adapter/classifier setup happen
+before comparison execution and produce `NOT_RUN` with a structured stage
+(`match=False`, zero compared, non-zero exit); only failures after comparison
+begins are `FAIL`.
+
 ## 7. Python 3.6 and import boundaries
 
 The runtime package is written for the Nano's Python 3.6.9: no dataclasses,

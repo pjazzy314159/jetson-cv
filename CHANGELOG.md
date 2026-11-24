@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-24 — Phase 4.3.3 conformance execution boundaries (NOT RUN)
+
+- fix: per-observation preprocessing/signal/reference-tensor work moved inside
+  one exception boundary that preserves the exact stage/message; reference
+  signal generation and reference-policy failures are sequence-level failures
+  that still emit JSON.
+- fix: a failed observation aborts its sequence; the failing observation and
+  unprocessed tail are counted as failed exactly once, never compared, with no
+  controller reset/reconstruction (fresh controller per independent sequence;
+  audit control aborts likewise; no retry).
+- fix: dependency/model/reference-module/weight/CUDA/adapter setup failures are
+  NOT_RUN with structured stage errors and zero compared observations; only
+  failures after comparison begins are FAIL.
+- test: 14 new host-side regression tests (boundaries, abort/tail accounting,
+  setup NOT_RUN, JSON validity, invariants); synthetic only.
+- No policy/model/preprocessing/selection change; Nano execution NOT RUN.
+
 ## 2026-11-24 — Phase 4.3.2 conformance diagnostic correctness (NOT RUN)
 
 - fix: execution failures (missing crop, reference/runtime exception, field
