@@ -422,3 +422,295 @@ def test_final_status_and_exit_code_agree():
         assert (harness.exit_code_for_status(decided) == 0) == (
             decided == "PASS"
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.3.3: exception boundaries, sequence abort, setup NOT_RUN.
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+
+
+class FakeResult(object):
+    def __init__(self, invoked, prediction, state, change_score, reason,
+                 since):
+        self.invoked = invoked
+        self.prediction = prediction
+        self.state = state
+        self.change_score = change_score
+        self.reason = reason
+        self.observations_since_classification = since
+
+
+class FakeController(object):
+    def __init__(self, length, fail_at=None):
+        self.calls = 0
+        self.fail_at = fail_at
+        self.length = length
+
+    def observe(self, crop):
+        index = self.calls
+        self.calls += 1
+        if self.fail_at is not None and index == self.fail_at:
+            raise RuntimeError("simulated classifier failure")
+        if index == 0:
+            return FakeResult(True, 1, 1, None, "first_observation", 0)
+        return FakeResult(False, None, 1, 0.0, "retained", index)
+
+
+def sequence_fixture(length=4):
+    crops = [np.zeros((4, 4, 3), dtype=np.uint8) for _ in range(length)]
+    sequence = [(crop, 0) for crop in crops]
+    records = [
+        {"invoked": index == 0, "state": 1} for index in range(length)
+    ]
+    predictions = [1]
+    signals = [np.zeros((3, 3)) for _ in range(length)]
+    diagnostics = []
+    for index in range(length):
+        if index == 0:
+            diagnostics.append(
+                {
+                    "change_score": None,
+                    "reason": "first_observation",
+                    "observations_since_classification": 0,
+                }
+            )
+        else:
+            diagnostics.append(
+                {
+                    "change_score": 0.0,
+                    "reason": "retained",
+                    "observations_since_classification": index,
+                }
+            )
+    return sequence, records, predictions, signals, diagnostics
+
+
+def run_fixture(group="dataset", length=4, fail_at=None, counters=None,
+                **overrides):
+    sequence, records, predictions, signals, diagnostics = (
+        sequence_fixture(length)
+    )
+    if counters is None:
+        counters = harness.new_comparison_counters()
+    kwargs = {
+        "runtime_tensor": lambda crop: np.zeros((1, 3, 8, 8)),
+        "reference_tensor": lambda crop: np.zeros((1, 3, 8, 8)),
+        "runtime_signal": lambda crop: np.zeros((3, 3)),
+        "array_equal": np.array_equal,
+    }
+    kwargs.update(overrides)
+    outcome = harness.compare_sequence(
+        group,
+        sequence,
+        records,
+        predictions,
+        signals,
+        diagnostics,
+        FakeController(length, fail_at=fail_at),
+        counters,
+        **kwargs
+    )
+    return outcome, counters
+
+
+def test_dataset_preprocessing_failure_generates_fail():
+    calls = {"n": 0}
+
+    def boom(crop):
+        index = calls["n"]
+        calls["n"] += 1
+        if index == 1:
+            raise RuntimeError("synthetic preprocess blowup")
+        return np.zeros((1, 3, 8, 8))
+
+    outcome, counters = run_fixture(length=4, fail_at=None, runtime_tensor=boom)
+    assert outcome["aborted"] is True
+    assert outcome["error"].startswith("runtime_tensor:")
+    assert counters["dataset_compared"] == 1
+    assert counters["dataset_failed"] == 3
+    assert harness.finalize_status(
+        counters["total_compared"], False, True
+    ) == "FAIL"
+
+
+def test_reference_signal_generation_failure_generates_fail():
+    counters = harness.new_comparison_counters()
+    report = harness.sequence_failure(
+        counters, "dataset", 4, "reference_signal", RuntimeError("sig boom")
+    )
+    assert counters["dataset_compared"] == 0
+    assert counters["dataset_failed"] == 4
+    assert report["error"].startswith("reference_signal:")
+    assert report["pass"] is False
+    assert harness.finalize_status(0, False, True) == "FAIL"
+
+
+def test_runtime_signal_generation_failure_generates_fail():
+    calls = {"n": 0}
+
+    def boom(crop):
+        index = calls["n"]
+        calls["n"] += 1
+        if index == 1:
+            raise RuntimeError("synthetic signal blowup")
+        return np.zeros((3, 3))
+
+    outcome, counters = run_fixture(length=4, fail_at=None, runtime_signal=boom)
+    assert outcome["aborted"] is True
+    assert outcome["error"].startswith("runtime_signal:")
+    assert counters["dataset_compared"] == 1
+    assert counters["dataset_failed"] == 3
+    assert harness.finalize_status(1, False, True) == "FAIL"
+
+
+def test_classifier_exception_aborts_current_sequence():
+    outcome, counters = run_fixture(length=4, fail_at=1)
+    assert outcome["aborted"] is True
+    assert outcome["error"].startswith("controller_observe:")
+    assert len(outcome["obs"]) == 2
+    assert outcome["obs"][1]["pass"] is False
+
+
+def test_unprocessed_dataset_tail_counted_failed_once():
+    outcome, counters = run_fixture(length=4, fail_at=1)
+    assert counters["dataset_compared"] == 1
+    assert counters["dataset_failed"] == 3
+    assert (
+        counters["dataset_compared"] + counters["dataset_failed"] == 4
+    )
+
+
+def test_no_observations_after_failure_reported_as_compared():
+    outcome, counters = run_fixture(length=6, fail_at=2)
+    compared_rows = [
+        row for row in outcome["obs"] if "pass" in row and "error" not in row
+    ]
+    assert len(compared_rows) == 2
+    assert [row["index"] for row in compared_rows] == [0, 1]
+    assert counters["dataset_compared"] == 2
+    assert counters["dataset_failed"] == 4
+
+
+def test_next_independent_sequence_starts_fresh():
+    counters = harness.new_comparison_counters()
+    first_outcome, counters = run_fixture(
+        length=3, fail_at=1, counters=counters
+    )
+    second_outcome, counters = run_fixture(
+        length=3, fail_at=None, counters=counters
+    )
+    assert first_outcome["aborted"] is True
+    assert second_outcome["aborted"] is False
+    assert second_outcome["obs"][0]["invoked_new"] is True
+    assert counters["dataset_compared"] == 1 + 3
+    assert counters["dataset_failed"] == 2
+
+
+def test_audit_control_failure_aborts_remaining():
+    outcome, counters = run_fixture(
+        group="audit_control", length=10, fail_at=2
+    )
+    assert outcome["aborted"] is True
+    assert outcome["error"].startswith("controller_observe:")
+    assert len(outcome["obs"]) == 3
+    assert counters["audit_control_compared"] == 2
+    assert counters["audit_control_failed"] == 8
+
+
+def test_audit_control_tail_counted_exactly_once():
+    _outcome, counters = run_fixture(
+        group="audit_control", length=10, fail_at=2
+    )
+    assert (
+        counters["audit_control_compared"]
+        + counters["audit_control_failed"]
+        == 10
+    )
+    assert counters["dataset_compared"] == 0
+    assert counters["dataset_failed"] == 0
+
+
+def test_model_initialization_failure_is_not_run():
+    report = harness._fail_report(9, "placeholder", "init")
+    report["status"] = "PASS"
+    report["total_compared_observations"] = 3
+
+    def boom():
+        raise RuntimeError("model init failed")
+
+    ok, value = harness.setup_step(report, "model_init", boom)
+    assert ok is False
+    assert value is None
+    assert report["status"] == "NOT_RUN"
+    assert report["match"] is False
+    assert report["total_compared_observations"] == 0
+    assert report["error"] == {
+        "stage": "model_init",
+        "message": "model_init: model init failed",
+    }
+
+
+def test_reference_module_loading_failure_is_not_run():
+    report = harness._fail_report(9, "placeholder", "init")
+
+    def broken_loader(path):
+        raise ImportError("synthetic reference module failure")
+
+    ok, _module = harness.setup_step(
+        report,
+        "reference_module",
+        lambda: harness.load_reference_module(
+            "/synthetic/nano_replay.py", module_loader=broken_loader
+        ),
+    )
+    assert ok is False
+    assert report["status"] == "NOT_RUN"
+    assert "reference_module" in report["error"]["stage"]
+    assert "synthetic reference module failure" in report["error"]["message"]
+
+
+def test_cuda_model_initialization_failure_is_not_run():
+    report = harness._fail_report(9, "placeholder", "init")
+
+    def cuda_boom():
+        raise RuntimeError("synthetic CUDA init failure")
+
+    ok, _value = harness.setup_step(report, "reference_cuda", cuda_boom)
+    assert ok is False
+    assert report["status"] == "NOT_RUN"
+    assert report["error"]["stage"] == "reference_cuda"
+    assert "synthetic CUDA init failure" in report["error"]["message"]
+    assert report["total_compared_observations"] == 0
+
+
+def test_error_reports_are_valid_json_with_stage_and_message(capsys):
+    report = harness._fail_report(9, "placeholder", "init")
+    harness.setup_step(
+        report, "adapter_model_create", lambda: 1 / 0
+    )
+    harness.emit_report(report)
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["status"] == "NOT_RUN"
+    assert parsed["error"]["stage"] == "adapter_model_create"
+    assert "division by zero" in parsed["error"]["message"]
+
+
+def test_accounting_invariants_hold_with_mixed_groups():
+    counters = harness.new_comparison_counters()
+    harness.record_comparison(counters, "dataset", True)
+    harness.record_comparison(counters, "dataset", False)
+    harness.record_comparison(counters, "audit_control", True)
+    harness.record_failed_observation(counters, "dataset")
+    harness.record_failed_observations(counters, "audit_control", 3)
+    assert counters["total_compared"] == (
+        counters["dataset_compared"]
+        + counters["audit_control_compared"]
+    )
+    assert counters["dataset_compared"] == 2
+    # One produced comparison failed, plus one observation that never compared.
+    assert counters["dataset_failed"] == 2
+    assert counters["audit_control_compared"] == 1
+    assert counters["audit_control_failed"] == 3
+    assert counters["total_compared"] == 3
