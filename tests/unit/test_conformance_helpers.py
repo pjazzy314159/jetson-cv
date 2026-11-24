@@ -281,3 +281,144 @@ def test_main_rejects_zero_limit_without_pass(tmp_path, capsys):
     assert report["status"] == "NOT_RUN"
     assert report["match"] is False
     assert report["total_compared_observations"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.3.2: FAIL versus NOT_RUN semantics, strict predictions, accounting.
+# ---------------------------------------------------------------------------
+
+def test_missing_crop_before_any_comparison_is_fail_not_not_run():
+    # A selected crop that cannot be read starts the comparison process and
+    # then fails: execution failure with zero successful comparisons is FAIL.
+    assert harness.finalize_status(
+        compared_total=0, all_match=False, execution_failed=True
+    ) == "FAIL"
+
+
+def test_all_runtime_observations_raising_is_fail():
+    # Every runtime observation raising before comparison leaves compared=0
+    # but the process started and failed: FAIL, never NOT_RUN.
+    counters = harness.new_comparison_counters()
+    for _ in range(3):
+        harness.record_failed_observation(counters, "dataset")
+    assert counters["total_compared"] == 0
+    assert counters["dataset_failed"] == 3
+    assert harness.finalize_status(
+        compared_total=counters["total_compared"],
+        all_match=False,
+        execution_failed=True,
+    ) == "FAIL"
+
+
+def test_reference_execution_failure_is_fail():
+    assert harness.finalize_status(
+        compared_total=0, all_match=False, execution_failed=True
+    ) == "FAIL"
+
+
+def test_prerequisite_failure_before_comparison_is_not_run():
+    # Hash/config/selection/CUDA aborts happen before the comparison process
+    # starts: NOT_RUN, never PASS and never a masked FAIL.
+    assert harness.finalize_status(
+        compared_total=0, all_match=True, execution_failed=False
+    ) == "NOT_RUN"
+
+
+def test_genuine_all_matching_run_is_pass():
+    status = harness.finalize_status(
+        compared_total=4, all_match=True, execution_failed=False
+    )
+    assert status == "PASS"
+
+
+@pytest.mark.parametrize("bad", [True, False])
+def test_boolean_predictions_are_rejected(bad):
+    ref = _obs(invoked=True, prediction=bad)
+    new = _obs(invoked=True, prediction=1)
+    assert harness.compare_observation(ref, new)["pass"] is False
+    ref = _obs(invoked=True, prediction=1)
+    new = _obs(invoked=True, prediction=bad)
+    result = harness.compare_observation(ref, new)
+    assert result["prediction_match"] is False
+    assert result["pass"] is False
+
+
+@pytest.mark.parametrize("value", [0, 1])
+def test_integer_predictions_accepted(value):
+    assert harness.compare_observation(
+        _obs(invoked=True, prediction=value),
+        _obs(invoked=True, prediction=value),
+    )["pass"] is True
+
+
+@pytest.mark.parametrize(
+    "value", [np.int32(0), np.int32(1), np.int64(0), np.int64(1)]
+)
+def test_numpy_integer_predictions_accepted(value):
+    assert harness.compare_observation(
+        _obs(invoked=True, prediction=value),
+        _obs(invoked=True, prediction=int(value)),
+    )["pass"] is True
+
+
+def test_none_predictions_only_when_both_retained():
+    retained = _obs(
+        invoked=False, prediction=None, state=1,
+        change_score=0.0, reason="retained",
+        observations_since_classification=2,
+    )
+    assert harness.compare_observation(retained, retained)["pass"] is True
+    invoked = _obs(invoked=True, prediction=1)
+    result = harness.compare_observation(invoked, retained)
+    assert result["prediction_match"] is False
+    assert result["pass"] is False
+    result = harness.compare_observation(retained, invoked)
+    assert result["prediction_match"] is False
+    assert result["pass"] is False
+
+
+def test_accounting_separates_dataset_and_audit_control():
+    counters = harness.new_comparison_counters()
+    harness.record_comparison(counters, "dataset", True)
+    harness.record_comparison(counters, "dataset", False)
+    harness.record_comparison(counters, "audit_control", True)
+    assert counters["dataset_compared"] == 2
+    assert counters["audit_control_compared"] == 1
+    assert counters["total_compared"] == 3
+    assert counters["total_compared"] == (
+        counters["dataset_compared"]
+        + counters["audit_control_compared"]
+    )
+    assert counters["dataset_failed"] == 1
+    assert counters["audit_control_failed"] == 0
+
+
+def test_failed_observations_are_not_counted_as_compared():
+    counters = harness.new_comparison_counters()
+    harness.record_failed_observation(counters, "dataset")
+    harness.record_failed_observation(counters, "audit_control")
+    assert counters["dataset_failed"] == 1
+    assert counters["audit_control_failed"] == 1
+    assert counters["total_compared"] == 0
+    assert counters["dataset_compared"] == 0
+    assert counters["audit_control_compared"] == 0
+
+
+def test_final_status_and_exit_code_agree():
+    assert harness.exit_code_for_status("PASS") == 0
+    assert harness.exit_code_for_status("FAIL") == 1
+    assert harness.exit_code_for_status("NOT_RUN") == 1
+    for status, match, failed in [
+        ("PASS", True, False),
+        ("FAIL", False, True),
+        ("NOT_RUN", False, False),
+    ]:
+        decided = harness.finalize_status(
+            compared_total=2 if status == "PASS" else 0,
+            all_match=match,
+            execution_failed=failed,
+        )
+        assert decided == status
+        assert (harness.exit_code_for_status(decided) == 0) == (
+            decided == "PASS"
+        )
