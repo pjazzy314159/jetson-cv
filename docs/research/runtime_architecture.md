@@ -78,6 +78,34 @@ Still absent: Nano weight/SHA re-verification, on-device inference, live B2
 integration, ROI crop extraction, CSI adapter, and any live validation. No
 accuracy, F1, benchmark, or energy claim.
 
+## Phase 4.3.1 hardened conformance harness (2026-11-24, NOT RUN)
+
+No Jetson execution attempted in this phase (SSH/Tailscale recovery explicitly
+out of scope). The harness in
+`reports/consolidation/phase43_nano_conformance.py` now:
+
+- Rejects `--limit 0`/negative/non-integer, empty manifests, insufficient or
+  empty segments, mismatched path/label counts, and unexpected frozen config
+  (`thr` 12.0, `audit` 8); verifies weight + reference SHA-256 and records
+  manifest/config SHA-256 plus the exact key/segment/path/count selection
+  before any inference, aborting (NOT_RUN/FAIL, never PASS) on any failure.
+- Compares, per observation, 32x32 signals, 128x128 NCHW tensors, recorded
+  reference predictions vs runtime predictions, invocation decisions, states,
+  change scores (tolerance 1e-6), inferred reasons (change precedence on
+  coincidence), and audit counters; missing crops fail the run.
+- Runs a separate deterministic audit-control (one repeated crop x10) proving
+  initial classification, seven retained observations, periodic audit at
+  exactly the 9th observation, and counter reset.
+- Reports `status` PASS/FAIL/NOT_RUN with selected/compared counts; `match` is
+  true only when at least one observation was compared and everything matched.
+
+Host-side regression coverage lives in
+`tests/unit/test_conformance_helpers.py` (synthetic, no Jetson/CUDA/weights).
+The `smallcnn` import-boundary test now uses a subprocess-isolated check.
+
+Still BLOCKED: all Nano execution, weight re-verification, and decision parity.
+No accuracy, F1, benchmark, energy, FPS, or live-deployment claim.
+
 ## Suggested order (live baseline before B3)
 
 1. Frame acquisition + stable buffering (fix import-time camera open;

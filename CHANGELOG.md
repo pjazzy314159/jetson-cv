@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-24 — Phase 4.3.1 hardened conformance harness (NOT RUN)
+
+- harden: `reports/consolidation/phase43_nano_conformance.py` — strict
+  `--limit`/selection/config/SHA prerequisite validation; per-observation
+  comparison of 32x32 signals, 128x128 tensors, recorded reference predictions,
+  invocation, state, change (1e-6), reason (change precedence), and audit
+  counters; deterministic audit-control (repeat x10) proving periodic audit at
+  the 9th observation; PASS/FAIL/NOT_RUN with selected/compared counts; empty
+  or invalid samples can never PASS.
+- test: `tests/unit/test_conformance_helpers.py` — host-side synthetic
+  regression coverage for all validation/comparison/audit-control paths;
+  repaired `smallcnn` import-boundary test with subprocess isolation.
+- No Jetson execution, SSH recovery, installs, copies, camera, Threshold tuning,
+  TensorRT, benchmark, or accuracy/F1/energy/FPS/live claim. Nano conformance
+  remains BLOCKED / NOT RUN.
+
 ## 2026-11-24 — Phase 4.3 SmallCNN adapter (offline; Nano conformance BLOCKED)
 
 - harden: `B2Config` immutable after construction; controllers defensively copy

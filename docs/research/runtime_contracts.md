@@ -1,7 +1,8 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
-Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, and Phase 4.3
-SmallCNN adapter implemented and tested offline (Windows, Python 3.11)**.
+Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
+SmallCNN adapter, and Phase 4.3.1 hardened conformance harness implemented and
+tested offline (Windows, Python 3.11)**.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
 Nano offline conformance is **BLOCKED (NOT RUN)**: Jetson was unreachable
 (Tailscale starting; SSH to `jetson-ts`/`jetson-home` timed out), so no
@@ -315,9 +316,23 @@ classifier of the Phase 4.2 controller. Verified against
 Nano offline conformance (BLOCKED, NOT RUN): procedure and deterministic sample
 selection are predeclared in `reports/consolidation/phase43_nano_conformance.py`
 (sorted manifest keys, first key, first 2 segments, `--limit` observations each,
-per-sequence boundaries preserved; compares preprocessed tensors, predictions,
-B2 `change_score`/`invoked`/`reason`/state/audit counters). No Nano execution,
-weight re-verification, or decision-parity result exists yet. No accuracy, F1,
+per-sequence boundaries preserved). The hardened harness (Phase 4.3.1) compares,
+per observation: 32x32 B2 signals (`sig_of` vs `compute_b2_signal`, exact array
+equality), 128x128 NCHW preprocessing (exact equality), recorded reference
+predictions vs runtime `prediction` for every invocation, invocation decisions,
+states, change scores (tolerance 1e-6), inferred reasons (`first_observation` /
+`change` / `periodic_audit` / `retained`, change precedence on coincidence),
+and observations-since-classification counters. Prerequisites (weight + reference
+SHA-256, frozen `thr` 12.0 / `audit` 8, manifest/config SHA-256, exact key /
+segment / path / count record) abort before inference on any mismatch.
+`--limit` must be a positive integer; empty selections, empty sequences,
+mismatched counts, and missing crops can never yield PASS. A separate
+deterministic audit-control sequence (one repeated crop x10) exercises initial
+classification, seven retained observations, periodic audit at exactly the 9th
+observation, and counter reset. Results report `status` PASS/FAIL/NOT_RUN plus
+selected/compared observation counts; `match` is true only when at least one
+observation was compared and everything matched. No Nano execution, weight
+re-verification, or decision-parity result exists yet. No accuracy, F1,
 benchmark, or energy claim is made from this phase.
 
 ## 7. Python 3.6 and import boundaries

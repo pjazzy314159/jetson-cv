@@ -29,6 +29,10 @@ Single canonical plan. Historical thesis plans are superseded (see
   SmallCNN adapter, tested offline on Windows with synthetic fixtures and fake
   torch/model doubles (Nano weight re-verification + on-device conformance
   BLOCKED — Jetson unreachable, NOT RUN).
+- [x] Phase 4.3.1 hardened Nano conformance harness (strict validation, full
+  field-by-field comparison, audit-control sequence, PASS/FAIL/NOT_RUN
+  semantics) with host-side regression tests; Nano execution still BLOCKED /
+  NOT RUN (no SSH attempted in this phase).
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).
