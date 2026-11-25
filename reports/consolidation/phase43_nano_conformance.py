@@ -542,7 +542,35 @@ def sha256_file(path):
     return digest.hexdigest().lower()
 
 
-def environment_report():
+def safe_module_version(name, importer=None):
+    """Best-effort version probe that never raises.
+
+    Returns the module ``__version__`` when importable, ``"MISSING"`` for a
+    genuine :class:`ImportError`, or ``"ERROR: <type>: <message>"`` for any
+    other import-time failure (for example a native-library ``OSError``).
+    """
+    if importer is None:
+        import importlib
+
+        importer = importlib.import_module
+    try:
+        module = importer(name)
+    except ImportError:
+        return "MISSING"
+    except Exception as exc:
+        return "ERROR: %s: %s" % (type(exc).__name__, exc)
+    return str(getattr(module, "__version__", "UNKNOWN"))
+
+
+def environment_report(modules=None, probe=False, importer=None):
+    """Best-effort environment metadata; must never prevent a JSON report.
+
+    ``modules`` supplies already-imported modules (the normal post-setup
+    path). ``probe=True`` attempts a guarded import via :func:`safe_module_version`
+    and is intended for diagnostics/tests, not the pre-setup path. With
+    neither, optional versions stay ``None`` so report creation cannot trigger
+    an optional dependency import before the explicit setup stage.
+    """
     report = {
         "board": None,
         "python": platform.python_version(),
@@ -556,28 +584,28 @@ def environment_report():
             report["board"] = handle.read().strip().splitlines()[0]
     except (IOError, OSError):
         report["board"] = "UNREADABLE"
-    try:
-        import torch
-
-        report["torch"] = torch.__version__
+    for name in ("torch", "cv2", "numpy"):
+        if modules is not None:
+            module = modules.get(name)
+            if module is None:
+                report[name] = None
+            else:
+                report[name] = str(
+                    getattr(module, "__version__", "UNKNOWN")
+                )
+        elif probe:
+            report[name] = safe_module_version(name, importer=importer)
+    torch_module = None if modules is None else modules.get("torch")
+    if torch_module is not None:
         try:
-            report["cuda_available"] = bool(torch.cuda.is_available())
-        except Exception:
-            report["cuda_available"] = "UNKNOWN"
-    except ImportError:
-        report["torch"] = "MISSING"
-    try:
-        import cv2
-
-        report["cv2"] = cv2.__version__
-    except ImportError:
-        report["cv2"] = "MISSING"
-    try:
-        import numpy
-
-        report["numpy"] = numpy.__version__
-    except ImportError:
-        report["numpy"] = "MISSING"
+            report["cuda_available"] = bool(
+                torch_module.cuda.is_available()
+            )
+        except Exception as exc:
+            report["cuda_available"] = "ERROR: %s: %s" % (
+                type(exc).__name__,
+                exc,
+            )
     return report
 
 
@@ -671,6 +699,81 @@ def sequence_failure(counters, group, count, stage, exc):
         "pass": False,
         "obs": [],
     }
+
+
+class CropLoadError(Exception):
+    """Raised when a selected dataset crop cannot be loaded."""
+
+    def __init__(self, rel_path, message):
+        self.rel_path = rel_path
+        self.message = message
+        Exception.__init__(
+            self,
+            "cannot read crop %r: %s" % (rel_path, message),
+        )
+
+
+def load_dataset_crops(rel_paths, spot_dir, imread):
+    """Load every selected crop or raise :class:`CropLoadError`.
+
+    A returned ``None`` and any exception from ``imread`` (for example an
+    OpenCV error) become one structured failure preserving the relative path
+    and original message. No partial result is returned.
+    """
+    crops = []
+    for rel_path in rel_paths:
+        path = os.path.join(spot_dir, rel_path)
+        try:
+            image = imread(path)
+        except Exception as exc:
+            raise CropLoadError(
+                rel_path, "%s: %s" % (type(exc).__name__, exc)
+            )
+        if image is None:
+            raise CropLoadError(rel_path, "imread returned None")
+        crops.append(image)
+    return crops
+
+
+def create_controller_or_fail(
+    factory, slot_id, counters, group, planned, stage
+):
+    """Build a sequence controller or record one sequence-level failure.
+
+    On success returns ``(controller, None)``. On failure counts all
+    ``planned`` observations as failed exactly once (never compared) and
+    returns ``(None, sequence_report)`` with the exact stage/message.
+    """
+    try:
+        return factory(slot_id), None
+    except Exception as exc:
+        return None, sequence_failure(
+            counters, group, planned, stage, exc
+        )
+
+
+def coerce_limit(value):
+    """Coerce a CLI limit value to a validated positive integer."""
+    if isinstance(value, bool):
+        raise ValueError(
+            "--limit must be a positive integer, got %r" % (value,)
+        )
+    if isinstance(value, int):
+        return parse_limit(value)
+    try:
+        number = int(str(value), 10)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "--limit must be a positive integer, got %r" % (value,)
+        )
+    return parse_limit(number)
+
+
+class _JsonArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser that raises instead of exiting, so JSON is always emitted."""
+
+    def error(self, message):
+        raise ValueError(message)
 
 
 def compare_sequence(
@@ -840,13 +943,15 @@ def _import_runtime_modules():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=9)
-    args = parser.parse_args(argv)
+    parser = _JsonArgumentParser()
+    parser.add_argument("--limit", default="9")
+    raw_limit = None
     try:
-        limit = parse_limit(args.limit)
+        args = parser.parse_args(argv)
+        raw_limit = args.limit
+        limit = coerce_limit(raw_limit)
     except ValueError as exc:
-        report = _fail_report(args.limit, str(exc), "limit")
+        report = _fail_report(raw_limit, str(exc), "arguments")
         emit_report(report)
         return 2
     report = {
@@ -983,6 +1088,9 @@ def main(argv=None):
     SmallCNNClassifier = runtime["SmallCNNClassifier"]
     create_smallcnn_model = runtime["create_smallcnn_model"]
     preprocess_crop = runtime["preprocess_crop"]
+    report["environment"] = environment_report(
+        {"torch": torch_mod, "cv2": cv2_mod, "numpy": np_mod}
+    )
 
     ok, device_replay = setup_step(
         report,
@@ -1097,21 +1205,21 @@ def main(argv=None):
         emit_report(report)
         return 1
 
+    report["environment"] = environment_report(
+        {"torch": torch_mod, "cv2": cv2_mod, "numpy": np_mod}
+    )
+
     # ---- Comparison execution starts here: failures below are FAIL. ----
     all_match = True
     counters = new_comparison_counters()
     status = STATUS_PASS
     for sample in samples:
         seq_report = {"segment_index": sample["segment_index"], "obs": []}
-        crops = []
-        missing = None
-        for rel in sample["rel_paths"]:
-            image = cv2_mod.imread(os.path.join(SPOT_DIR, rel))
-            if image is None:
-                missing = rel
-                break
-            crops.append(image)
-        if missing is not None:
+        try:
+            crops = load_dataset_crops(
+                sample["rel_paths"], SPOT_DIR, cv2_mod.imread
+            )
+        except CropLoadError as exc:
             all_match = False
             status = STATUS_FAIL
             seq_report.update(
@@ -1119,8 +1227,8 @@ def main(argv=None):
                     counters,
                     "dataset",
                     sample["observation_count"],
-                    "crop_read",
-                    ValueError("cannot read crop %r" % missing),
+                    "dataset_crop_read",
+                    exc,
                 )
             )
             report["sequences"].append(seq_report)
@@ -1184,7 +1292,20 @@ def main(argv=None):
             )
             report["sequences"].append(seq_report)
             continue
-        controller = B2SlotController("CONFORMANCE", adapter)
+        controller, controller_error = create_controller_or_fail(
+            lambda slot_id: B2SlotController(slot_id, adapter),
+            "CONFORMANCE",
+            counters,
+            "dataset",
+            sample["observation_count"],
+            "controller_construction",
+        )
+        if controller_error is not None:
+            all_match = False
+            status = STATUS_FAIL
+            seq_report.update(controller_error)
+            report["sequences"].append(seq_report)
+            continue
         outcome = compare_sequence(
             "dataset",
             sequence,
@@ -1217,10 +1338,12 @@ def main(argv=None):
     planned_control = AUDIT_CONTROL_LENGTH
     control_stage = "audit_crop_read"
     control_report = {}
+    control_compared_before = counters["audit_control_compared"]
+    control_failed_before = counters["audit_control_failed"]
     try:
-        first_crop = cv2_mod.imread(os.path.join(SPOT_DIR, first_rel))
-        if first_crop is None:
-            raise ValueError("cannot read audit-control crop %r" % first_rel)
+        first_crop = load_dataset_crops(
+            [first_rel], SPOT_DIR, cv2_mod.imread
+        )[0]
         control_crops = build_audit_control(first_crop)
         planned_control = len(control_crops)
         control_sequence = [(crop, 0) for crop in control_crops]
@@ -1238,41 +1361,68 @@ def main(argv=None):
         control_ref_diagnostics = reconstruct_reference_diagnostics(
             control_ref_signals, control_ref_recs
         )
-        control_stage = "audit_compare"
-        control_controller = B2SlotController("AUDIT_CONTROL", adapter)
-        outcome = compare_sequence(
-            "audit_control",
-            control_sequence,
-            control_ref_recs,
-            control_ref_predictions,
-            control_ref_signals,
-            control_ref_diagnostics,
-            control_controller,
+        control_stage = "audit_controller_construction"
+        control_controller, controller_error = create_controller_or_fail(
+            lambda slot_id: B2SlotController(slot_id, adapter),
+            "AUDIT_CONTROL",
             counters,
-            runtime_tensor=None,
-            reference_tensor=None,
-            runtime_signal=compute_b2_signal,
-            array_equal=_array_equal,
+            "audit_control",
+            planned_control,
+            "audit_controller_construction",
         )
-        control_obs = outcome["obs"]
-        passed = bool(control_obs) and not outcome["aborted"] and all(
-            row.get("pass") for row in control_obs
-        )
-        control_report = {
-            "length": len(control_crops),
-            "source_rel": first_rel,
-            "obs": control_obs,
-            "aborted": outcome["aborted"],
-            "error": outcome["error"],
-            "pass": passed,
-        }
-        if not passed:
+        if controller_error is not None:
             all_match = False
             status = STATUS_FAIL
+            control_report = dict(controller_error)
+            control_report.update(
+                {
+                    "length": planned_control,
+                    "source_rel": first_rel,
+                    "aborted": True,
+                }
+            )
+        else:
+            control_stage = "audit_compare"
+            outcome = compare_sequence(
+                "audit_control",
+                control_sequence,
+                control_ref_recs,
+                control_ref_predictions,
+                control_ref_signals,
+                control_ref_diagnostics,
+                control_controller,
+                counters,
+                runtime_tensor=None,
+                reference_tensor=None,
+                runtime_signal=compute_b2_signal,
+                array_equal=_array_equal,
+            )
+            control_obs = outcome["obs"]
+            passed = bool(control_obs) and not outcome["aborted"] and all(
+                row.get("pass") for row in control_obs
+            )
+            control_report = {
+                "length": len(control_crops),
+                "source_rel": first_rel,
+                "obs": control_obs,
+                "aborted": outcome["aborted"],
+                "error": outcome["error"],
+                "pass": passed,
+            }
+            if not passed:
+                all_match = False
+                status = STATUS_FAIL
     except Exception as exc:
         all_match = False
         status = STATUS_FAIL
-        record_failed_observations(counters, "audit_control", planned_control)
+        accounted = (
+            counters["audit_control_compared"] - control_compared_before
+        ) + (counters["audit_control_failed"] - control_failed_before)
+        remaining = planned_control - accounted
+        if remaining > 0:
+            record_failed_observations(
+                counters, "audit_control", remaining
+            )
         control_report = {
             "length": planned_control,
             "source_rel": first_rel,
