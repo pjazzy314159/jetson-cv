@@ -20,7 +20,7 @@ system:
   component. The SmallCNN adapter is offline-tested with injected fakes on
   Windows; bounded Nano weight/decision conformance PASSED in Phase 4.4C
   (single execution, exact revision, isolated device directory).
-- No live-camera or on-device test has been performed.
+- No live-camera or end-to-end deployment test has been performed. A bounded offline on-device conformance run was completed in Phase 4.4C; it does not establish live-camera behavior or deployment readiness.
 - No temporal or decision equivalence with the offline CNRPark-EXT experiment
   is claimed.
 
