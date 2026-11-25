@@ -1,0 +1,15 @@
+{
+ "closed_ok": true,
+ "cv2": "4.1.1",
+ "dtype_ok": true,
+ "elapsed_s": 2.3531221989996993,
+ "frames": 30,
+ "indices_ok": true,
+ "opened": true,
+ "pipeline": "nvarguscamerasrc sensor-id=0 ! video/x-raw(memory:NVMM), width=1280, height=720, framerate=30/1 ! nvvidconv flip-method=0 ! video/x-raw, width=1280, height=720, format=BGRx ! videoconvert ! video/x-raw, format=BGR ! appsink max-buffers=1 drop=true sync=false",
+ "python": "3.6.9",
+ "read_after_close_ok": true,
+ "shape_ok": true,
+ "source_ts_all_none": true,
+ "timestamps_monotonic": true
+}
