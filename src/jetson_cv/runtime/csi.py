@@ -125,7 +125,10 @@ class CsiCameraFrameSource(FrameSource):
     and a monotonic ``capture_timestamp``; ``source_timestamp`` is always
     ``None`` (no source timestamps are fabricated). A failed or invalid read
     raises :class:`FrameReadError`, releases the capture, and closes the
-    source; the previous frame is never returned. Reading before ``open()``
+    source; an ordinary exception raised by the capture is converted to
+    :class:`FrameReadError` with the original chained as the cause
+    (``KeyboardInterrupt``/``SystemExit`` still propagate unchanged after
+    cleanup). The previous frame is never returned. Reading before ``open()``
     raises :class:`FrameSourceNotOpenError`; reading after ``close()`` raises
     :class:`FrameSourceClosedError`. ``open()`` on an already-open source is
     a no-op (the factory is called once); reopening a closed source requires
@@ -215,7 +218,16 @@ class CsiCameraFrameSource(FrameSource):
                 % (self._sensor_id,)
             )
         is_opened = getattr(capture, "isOpened", None)
-        opened = True if is_opened is None else bool(is_opened())
+        try:
+            opened = True if is_opened is None else bool(is_opened())
+        except Exception as exc:
+            release_on_error = getattr(capture, "release", None)
+            if release_on_error is not None:
+                release_on_error()
+            raise FrameSourceError(
+                "could not query CSI camera state (sensor %d): %s"
+                % (self._sensor_id, exc)
+            ) from exc
         if not opened:
             release = getattr(capture, "release", None)
             if release is not None:
@@ -233,7 +245,15 @@ class CsiCameraFrameSource(FrameSource):
             )
         capture = self._capture
         try:
-            ok, image = capture.read()
+            try:
+                ok, image = capture.read()
+            except FrameReadError:
+                raise
+            except Exception as exc:
+                raise FrameReadError(
+                    "failed to read frame index %d from CSI sensor %d: %s"
+                    % (self._next_index, self._sensor_id, exc)
+                ) from exc
             if not ok or image is None:
                 raise FrameReadError(
                     "failed to read frame index %d from CSI sensor %d"

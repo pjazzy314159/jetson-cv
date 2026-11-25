@@ -276,14 +276,31 @@ def test_invalid_decoded_frame_raises_and_releases():
     assert source.is_closed
 
 
-def test_unexpected_capture_exception_releases_and_propagates():
+def test_unexpected_capture_exception_becomes_frame_read_error():
     capture = FakeCapture([bgr()], raise_at=0)
     source = CsiCameraFrameSource(capture_factory=factory_for(capture))
     source.open()
-    with pytest.raises(RuntimeError):
+    with pytest.raises(FrameReadError) as exc_info:
         source.read()
+    assert isinstance(exc_info.value.__cause__, RuntimeError)
     assert capture.release_calls == 1
     assert source.is_closed
+    with pytest.raises(FrameSourceClosedError):
+        source.read()
+
+
+def test_open_releases_capture_when_is_opened_raises():
+    capture = FakeCapture([bgr()])
+    def bad_is_opened():
+        raise RuntimeError("state query fault")
+    capture.isOpened = bad_is_opened
+    source = CsiCameraFrameSource(capture_factory=factory_for(capture))
+    with pytest.raises(FrameSourceError) as exc_info:
+        source.open()
+    assert isinstance(exc_info.value.__cause__, RuntimeError)
+    assert capture.release_calls == 1
+    assert not source.is_open
+    source.close()
 
 
 def test_read_after_close_raises_closed():
