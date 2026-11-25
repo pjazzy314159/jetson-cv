@@ -6,6 +6,14 @@ execution has occurred. This script records the exact procedure and sample
 selection to be executed when access is restored. Do not edit the selection
 after the first run; record any deviation as a protocol violation.
 
+Phase 4.4B amendment (pre-execution): Phase 4.4A forensics showed the device
+manifest maps each top-level key to exactly one wrapped chronological
+sequence, so the original "first 2 segments under the first key" rule could
+never select anything. The amended rule selects the first 2 sorted
+top-level keys and unwraps each key's single sequence. This is an explicit
+protocol amendment, not the original protocol; no run has occurred under
+either rule.
+
 What it does (read-only except for stdout JSON):
   1. Records board identity, Python, torch/CUDA, cv2, numpy versions.
   2. Verifies SHA-256 of /home/pjazzy/cls_full.pt and /home/pjazzy/nano_replay.py.
@@ -65,16 +73,20 @@ import os
 import platform
 import sys
 
-# Predeclared sample selection (fixed before any execution):
+# Predeclared sample selection (amended pre-execution in Phase 4.4B; no
+# conformance run has occurred under any protocol):
 # - Sort manifest top-level keys lexicographically.
-# - Take the first key, then its first 2 segments in stored order.
-# - Use the full stored observation order per segment, truncated to --limit
-#   observations (default 9: covers first classification + audit at 8).
-# - Sequence boundaries are never concatenated; each segment is compared
-#   observation-by-observation.
+# - Take the first 2 keys; each key holds exactly one wrapped sequence
+#   (device schema: value is a one-element list whose single item is the
+#   chronological observation list, verified in Phase 4.4A forensics).
+# - Unwrap each key's single sequence; use the full stored observation order
+#   per sequence, truncated to --limit observations (default 9: covers first
+#   classification + audit at 8).
+# - Sequence boundaries are never concatenated; each sequence is compared
+#   observation-by-observation with a fresh controller.
 SAMPLE_SELECTION = (
-    "sorted(manifest.keys())[0], first 2 segments in stored order, "
-    "first --limit observations per segment (default 9)"
+    "sorted(manifest.keys())[:2], one wrapped sequence per key, "
+    "first --limit observations per sequence in stored order (default 9)"
 )
 WEIGHT_PATH = "/home/pjazzy/cls_full.pt"
 WEIGHT_SHA256 = (
@@ -139,7 +151,13 @@ def validate_frozen_config(config):
 def select_samples(manifest, limit):
     """Select the predeclared deterministic dataset sample.
 
-    Returns a list of ``{"manifest_key", "segment_index", "rel_paths",
+    The device manifest maps each top-level key to exactly one wrapped
+    chronological sequence (Phase 4.4A forensics): each value is a list
+    containing a single nested sequence of ``[rel_path, label]`` pairs.
+    Selection sorts the keys lexicographically, takes the first two, and
+    unwraps each key's single sequence.
+
+    Returns a list of ``{"manifest_key", "sequence_index", "rel_paths",
     "labels", "observation_count"}``. Raises :class:`ValueError` for any
     invalid selection, including empty sequences after truncation.
     """
@@ -147,54 +165,61 @@ def select_samples(manifest, limit):
     if not isinstance(manifest, dict):
         raise ValueError("manifest must be an object")
     keys = sorted(manifest.keys())
-    if not keys:
-        raise ValueError("manifest has no keys")
-    key = keys[0]
-    segments = manifest[key]
-    if not isinstance(segments, list) or len(segments) < 2:
-        raise ValueError("not enough segments for conformance sample")
+    if len(keys) < 2:
+        raise ValueError("not enough manifest keys for conformance sample")
     selected = []
-    for seg_index in (0, 1):
-        segment = segments[seg_index]
-        if not isinstance(segment, list) or not segment:
+    for seq_index, key in enumerate(keys[:2]):
+        wrapped = manifest[key]
+        if not isinstance(wrapped, list) or not wrapped:
             raise ValueError(
-                "segment %d of %r is empty" % (seg_index, key)
+                "sequence %d (%r) has an empty wrapper"
+                % (seq_index, key)
             )
-        truncated = list(segment[:limit])
+        if len(wrapped) != 1:
+            raise ValueError(
+                "sequence %d (%r) must hold exactly one nested sequence"
+                % (seq_index, key)
+            )
+        sequence = wrapped[0]
+        if not isinstance(sequence, list) or not sequence:
+            raise ValueError(
+                "sequence %d (%r) is empty" % (seq_index, key)
+            )
+        truncated = list(sequence[:limit])
         if not truncated:
             raise ValueError(
-                "selected sequence %d of %r is empty" % (seg_index, key)
+                "selected sequence %d (%r) is empty" % (seq_index, key)
             )
         rel_paths = []
         labels = []
         for position, entry in enumerate(truncated):
             if not isinstance(entry, (list, tuple)) or len(entry) != 2:
                 raise ValueError(
-                    "segment %d entry %d of %r is not a [rel, label] pair"
-                    % (seg_index, position, key)
+                    "sequence %d (%r) entry %d is not a [rel, label] pair"
+                    % (seq_index, key, position)
                 )
             rel, lab = entry
             if not isinstance(rel, str) or not rel.strip():
                 raise ValueError(
-                    "segment %d entry %d of %r has an invalid rel path"
-                    % (seg_index, position, key)
+                    "sequence %d (%r) entry %d has an invalid rel path"
+                    % (seq_index, key, position)
                 )
             rel_paths.append(rel)
             labels.append(lab)
         if len(rel_paths) != len(labels):
             raise ValueError(
-                "segment %d of %r has mismatched path/label counts"
-                % (seg_index, key)
+                "sequence %d (%r) has mismatched path/label counts"
+                % (seq_index, key)
             )
         if not rel_paths:
             raise ValueError(
-                "selected sequence %d of %r has no observations"
-                % (seg_index, key)
+                "selected sequence %d (%r) has no observations"
+                % (seq_index, key)
             )
         selected.append(
             {
                 "manifest_key": key,
-                "segment_index": seg_index,
+                "sequence_index": seq_index,
                 "rel_paths": rel_paths,
                 "labels": labels,
                 "observation_count": len(rel_paths),
@@ -1043,7 +1068,7 @@ def main(argv=None):
     report["selection"] = [
         {
             "manifest_key": item["manifest_key"],
-            "segment_index": item["segment_index"],
+            "sequence_index": item["sequence_index"],
             "rel_paths": list(item["rel_paths"]),
             "observation_count": item["observation_count"],
         }
@@ -1214,7 +1239,7 @@ def main(argv=None):
     counters = new_comparison_counters()
     status = STATUS_PASS
     for sample in samples:
-        seq_report = {"segment_index": sample["segment_index"], "obs": []}
+        seq_report = {"sequence_index": sample["sequence_index"], "obs": []}
         try:
             crops = load_dataset_crops(
                 sample["rel_paths"], SPOT_DIR, cv2_mod.imread
