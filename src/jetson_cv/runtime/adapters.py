@@ -5,7 +5,9 @@ for unit tests and replay-style experiments. ``VideoFileFrameSource`` decodes
 a video file with OpenCV, importing ``cv2`` lazily inside :meth:`open` so that
 importing this module never needs OpenCV.
 
-No CSI/GStreamer/camera adapter exists yet. No timestamps or frame rates are
+The Jetson CSI/GStreamer camera adapter lives in
+``jetson_cv.runtime.csi`` (``CsiCameraFrameSource``); this module stays
+camera-free. No timestamps or frame rates are
 invented: when OpenCV does not report usable metadata, the corresponding value
 is ``None``.
 """
