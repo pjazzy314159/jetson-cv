@@ -1,14 +1,20 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
 Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
-SmallCNN adapter, Phase 4.3.1 hardened conformance harness, and Phase 4.4C
-bounded Nano conformance (PASS, single execution) implemented and tested**.
+SmallCNN adapter, Phase 4.3.1 hardened conformance harness, Phase 4.4C
+bounded Nano conformance (PASS, single execution), and Phase 4.5A CSI frame
+source with bounded Nano capture smoke test (PASS, single execution)
+implemented and tested**.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
 Nano offline conformance **PASSED its bounded check 2026-11-25** (exact
 revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
 10 audit-control comparisons, all matched; evidence in
-`reports/device_audit/`). Broader on-device validation (live camera, FPS,
-power) remains future work.
+`reports/device_audit/`). A bounded 30-frame live CSI capture smoke test
+**PASSED 2026-11-25** (exact revision 0686f9d provisioned to an isolated
+device directory; camera opened, 30/30 valid frames, dimensions, indices,
+timestamps, clean shutdown verified; evidence in `reports/device_audit/`).
+Broader on-device validation (continuous streaming, ROI extraction, B2 live
+inference, FPS, power, deployment readiness) remains future work.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -21,7 +27,12 @@ system:
   component. The SmallCNN adapter is offline-tested with injected fakes on
   Windows; bounded Nano weight/decision conformance PASSED in Phase 4.4C
   (single execution, exact revision, isolated device directory).
-- No live-camera or end-to-end deployment test has been performed. A bounded offline on-device conformance run was completed in Phase 4.4C; it does not establish live-camera behavior or deployment readiness.
+- No continuous live-camera operation or end-to-end deployment validation has
+  been performed. A bounded 30-frame live CSI capture smoke test PASSED on
+  the Nano in Phase 4.5A (camera opening, frame validity, dimensions,
+  indices, timestamps, clean shutdown verified); Phase 4.4C additionally
+  completed a bounded offline on-device conformance run. Neither establishes
+  continuous live-camera behavior or deployment readiness.
 - No temporal or decision equivalence with the offline CNRPark-EXT experiment
   is claimed.
 
@@ -31,7 +42,7 @@ system:
 |---|---|---|
 | `src/jetson_cv/runtime/frame_source.py` | `Frame`, `FrameSource`, validation, EOF/error classes | Implemented |
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (camera-free; CSI lives in `csi.py`) |
-| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (31 host fake-capture tests; bounded Nano capture PASS in Phase 4.5A) |
+| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (32 host fake-capture tests; bounded 30-frame Nano capture PASS in Phase 4.5A at implementation commit `0686f9d`; Phase 4.5A.1 exception-path changes host-tested only, not rerun on Nano) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |

@@ -1,7 +1,12 @@
 # Runtime architecture target (Jetson Nano A02)
 
-Live system target. Status per component below; only the offline replay path
-is verified. Do not confuse replay metrics with live performance.
+Live system target. Status per component below. Offline parking-occupancy
+replay is evaluated. The CSI camera capture adapter is implemented and
+bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous live runtime
+integration is not yet implemented. ROI annotation/crop extraction is not
+implemented. B2 live inference is not implemented. End-to-end parking
+monitoring is not verified. Do not confuse replay metrics with live
+performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
