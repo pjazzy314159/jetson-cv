@@ -714,3 +714,212 @@ def test_accounting_invariants_hold_with_mixed_groups():
     assert counters["audit_control_compared"] == 1
     assert counters["audit_control_failed"] == 3
     assert counters["total_compared"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.3.4: non-fatal metadata, crop/controller failures, CLI JSON errors.
+# ---------------------------------------------------------------------------
+
+def _raising_importer(exc):
+    def importer(name):
+        raise exc
+
+    return importer
+
+
+def test_safe_module_version_handles_import_error():
+    version = harness.safe_module_version(
+        "torch", importer=_raising_importer(ImportError("absent"))
+    )
+    assert version == "MISSING"
+
+
+def test_safe_module_version_handles_os_error():
+    version = harness.safe_module_version(
+        "cv2", importer=_raising_importer(OSError("native lib failed"))
+    )
+    assert version.startswith("ERROR: OSError:")
+    assert "native lib failed" in version
+
+
+def test_safe_module_version_handles_runtime_error():
+    version = harness.safe_module_version(
+        "numpy", importer=_raising_importer(RuntimeError("probe blew up"))
+    )
+    assert version.startswith("ERROR: RuntimeError:")
+    assert "probe blew up" in version
+
+
+def test_environment_failure_never_suppresses_json(capsys):
+    report = harness._fail_report(9, "placeholder", "init")
+    report["environment"] = harness.environment_report(
+        probe=True, importer=_raising_importer(OSError("metadata boom"))
+    )
+    harness.emit_report(report)
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["status"] == "NOT_RUN"
+    assert parsed["environment"]["torch"].startswith("ERROR: OSError:")
+    assert parsed["environment"]["cv2"].startswith("ERROR: OSError:")
+
+
+def test_dataset_imread_none_is_structured_failure():
+    with pytest.raises(harness.CropLoadError) as excinfo:
+        harness.load_dataset_crops(
+            ["selected/a.jpg"], "/spot", lambda path: None
+        )
+    assert excinfo.value.rel_path == "selected/a.jpg"
+    assert "imread returned None" in str(excinfo.value)
+
+
+def test_dataset_imread_exception_preserves_message():
+    class FakeCvError(Exception):
+        pass
+
+    def imread(path):
+        raise FakeCvError("decoder exploded")
+
+    with pytest.raises(harness.CropLoadError) as excinfo:
+        harness.load_dataset_crops(["b.jpg"], "/spot", imread)
+    assert excinfo.value.rel_path == "b.jpg"
+    assert "FakeCvError" in str(excinfo.value)
+    assert "decoder exploded" in str(excinfo.value)
+
+
+def test_crop_loading_failure_counts_all_observations_once():
+    counters = harness.new_comparison_counters()
+    try:
+        harness.load_dataset_crops(["a.jpg"], "/spot", lambda path: None)
+    except harness.CropLoadError as exc:
+        seq = harness.sequence_failure(
+            counters, "dataset", 4, "dataset_crop_read", exc
+        )
+    assert seq["pass"] is False
+    assert seq["error"].startswith("dataset_crop_read:")
+    assert counters["dataset_compared"] == 0
+    assert counters["dataset_failed"] == 4
+    assert harness.finalize_status(0, False, True) == "FAIL"
+
+
+def test_dataset_controller_construction_failure_counts_all():
+    counters = harness.new_comparison_counters()
+
+    def factory(slot_id):
+        raise RuntimeError("controller factory failed")
+
+    controller, failure = harness.create_controller_or_fail(
+        factory, "CONFORMANCE", counters, "dataset", 4,
+        "controller_construction",
+    )
+    assert controller is None
+    assert failure["error"].startswith("controller_construction:")
+    assert counters["dataset_compared"] == 0
+    assert counters["dataset_failed"] == 4
+
+
+def test_later_sequence_gets_fresh_controller():
+    calls = []
+
+    def factory(slot_id):
+        calls.append(slot_id)
+        if len(calls) == 1:
+            raise RuntimeError("first construction failed")
+        return FakeController(2)
+
+    counters = harness.new_comparison_counters()
+    first, first_failure = harness.create_controller_or_fail(
+        factory, "CONFORMANCE", counters, "dataset", 2,
+        "controller_construction",
+    )
+    second, second_failure = harness.create_controller_or_fail(
+        factory, "CONFORMANCE", counters, "dataset", 2,
+        "controller_construction",
+    )
+    assert first is None and first_failure is not None
+    assert second is not None and second_failure is None
+    assert calls == ["CONFORMANCE", "CONFORMANCE"]
+    assert counters["dataset_failed"] == 2
+    assert counters["dataset_compared"] == 0
+
+
+def test_audit_controller_construction_failure_counts_all():
+    counters = harness.new_comparison_counters()
+
+    def factory(slot_id):
+        raise RuntimeError("audit controller failed")
+
+    controller, failure = harness.create_controller_or_fail(
+        factory, "AUDIT_CONTROL", counters, "audit_control", 10,
+        "audit_controller_construction",
+    )
+    assert controller is None
+    assert failure["error"].startswith("audit_controller_construction:")
+    assert counters["audit_control_compared"] == 0
+    assert counters["audit_control_failed"] == 10
+    assert counters["dataset_failed"] == 0
+
+
+def test_invalid_non_numeric_limit_emits_json(capsys):
+    exit_code = harness.main(["--limit", "abc"])
+    parsed = json.loads(capsys.readouterr().out)
+    assert exit_code != 0
+    assert parsed["status"] == "NOT_RUN"
+    assert parsed["match"] is False
+    assert parsed["total_compared_observations"] == 0
+    assert parsed["error"]["stage"] == "arguments"
+    assert "abc" in parsed["error"]["message"]
+
+
+def test_invalid_argument_report_has_stage_and_message(capsys):
+    exit_code = harness.main(["--unknown-flag"])
+    parsed = json.loads(capsys.readouterr().out)
+    assert exit_code != 0
+    assert parsed["status"] == "NOT_RUN"
+    assert parsed["error"]["stage"] == "arguments"
+    assert "unknown" in parsed["error"]["message"].lower()
+
+
+def test_status_semantics_still_hold():
+    assert harness.finalize_status(1, True, False) == "PASS"
+    assert harness.finalize_status(0, False, True) == "FAIL"
+    assert harness.finalize_status(0, True, False) == "NOT_RUN"
+    assert harness.exit_code_for_status("PASS") == 0
+    assert harness.exit_code_for_status("FAIL") != 0
+    assert harness.exit_code_for_status("NOT_RUN") != 0
+
+
+def test_accounting_invariants_under_mixed_sequences():
+    counters = harness.new_comparison_counters()
+
+    # Dataset sequence: one comparison, then failure with tail.
+    outcome, counters = run_fixture(
+        length=4, fail_at=1, counters=counters
+    )
+    assert outcome["aborted"] is True
+    # Independent successful dataset sequence.
+    outcome2, counters = run_fixture(
+        length=3, fail_at=None, counters=counters
+    )
+    assert outcome2["aborted"] is False
+    # Audit-control sequence aborting at observation 2.
+    outcome3, counters = run_fixture(
+        group="audit_control", length=10, fail_at=2, counters=counters
+    )
+    assert outcome3["aborted"] is True
+
+    assert counters["dataset_compared"] == 4
+    assert counters["dataset_failed"] == 3
+    assert counters["audit_control_compared"] == 2
+    assert counters["audit_control_failed"] == 8
+    assert counters["total_compared"] == 6
+    assert counters["total_compared"] == (
+        counters["dataset_compared"]
+        + counters["audit_control_compared"]
+    )
+    assert (
+        counters["dataset_compared"] + counters["dataset_failed"] == 7
+    )
+    assert (
+        counters["audit_control_compared"]
+        + counters["audit_control_failed"]
+        == 10
+    )
