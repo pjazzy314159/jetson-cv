@@ -13,7 +13,8 @@ power) remains future work.
 This document describes contracts only. It does **not** describe a working live
 system:
 
-- No CSI/GStreamer camera adapter exists.
+- CSI/GStreamer camera adapter exists (`CsiCameraFrameSource`, Phase 4.5A);
+  no continuous streaming, ROI, or live inference exists.
 - No real ROI polygons have been supplied or derived.
 - No crop extraction from full frames exists.
 - No live B2 integration exists; the B2 per-slot scheduler is an offline-tested
@@ -29,7 +30,8 @@ system:
 | Module | Purpose | Status |
 |---|---|---|
 | `src/jetson_cv/runtime/frame_source.py` | `Frame`, `FrameSource`, validation, EOF/error classes | Implemented |
-| `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (no CSI adapter) |
+| `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (camera-free; CSI lives in `csi.py`) |
+| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (31 host fake-capture tests; bounded Nano capture PASS in Phase 4.5A) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
@@ -429,13 +431,15 @@ passed its bounded on-device run in Phase 4.4C (18 + 10 comparisons).
 
 ## 8. Explicit remaining blockers
 
-- No CSI/GStreamer adapter; no camera stream has been opened.
+- CSI/GStreamer adapter (`CsiCameraFrameSource`) implemented in Phase 4.5A
+  with a bounded 30-frame Nano capture PASS; no camera stream is opened at
+  import, and no continuous streaming exists yet.
 - No real ROI polygons; annotation and visual overlay review are still needed.
 - No ROI masking/crop extraction is implemented, by design.
 - SmallCNN adapter: bounded Nano conformance PASSED in Phase 4.4C (weight
   re-verified on device, 18 + 10 comparisons matched); no live B2
   integration, no TensorRT conversion.
 - No deployment cadence has been chosen.
-- No live-camera, FPS, power, or deployment validation exists; all other
-  evidence is offline unit and integration testing on synthetic fixtures
-  plus the bounded 4.4C parity run.
+- No live-camera FPS/power/deployment validation exists; evidence is offline
+  unit/integration tests on synthetic fixtures plus the bounded 4.4C parity
+  run and the bounded 4.5A capture smoke test.

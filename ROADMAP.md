@@ -54,7 +54,15 @@ Single canonical plan. Historical thesis plans are superseded (see
   reference SHAs, frozen config, manifest, and 18/18 crops verified; harness
   run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all
   matched, exit 0. Evidence in `reports/device_audit/`. Bounded parity only.
-- [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
+- [x] Phase 4.5A CSI/GStreamer frame source (PASS 2026-11-25):
+  `CsiCameraFrameSource` with explicit open/close, strict config, bounded
+  appsink, lazy OpenCV, 31 host fake-capture tests; exact revision 0686f9d
+  provisioned to an isolated Nano directory and a bounded 30-frame capture
+  smoke test passed (IMX219, valid BGR frames, exact indices, monotonic
+  timestamps, clean close). Evidence in `reports/device_audit/`. Capture
+  smoke only.
+- [ ] Live runtime frame acquisition + stable buffering (Phase 4.5A adapter
+  exists; continuous streaming integration still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).
 - [ ] B2 live inference integration (first working live baseline).

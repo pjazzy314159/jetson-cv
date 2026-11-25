@@ -156,10 +156,25 @@ audit-control comparisons, all matched, exit 0, empty stderr. Evidence:
 `reports/device_audit/phase44c_conformance.json`. Bounded parity only; no
 accuracy, FPS, power, or deployment claim.
 
+Phase 4.5A (CSI frame source + bounded capture smoke test, PASS 2026-11-25)
+adds `src/jetson_cv/runtime/csi.py` (`CsiCameraFrameSource`: explicit
+open/close, strict config validation, testable `nvarguscamerasrc` pipeline
+builder, bounded `appsink max-buffers=1 drop=true sync=false`, lazy OpenCV,
+source-owned indices, monotonic capture timestamps, `FrameReadError` with
+deterministic release and no stale frames; 3.6-compatible, no Flask/ROI/B2/
+threading additions). Exact revision 0686f9d was provisioned to the isolated
+Nano directory `/home/pjazzy/jetson-cv-csi-0686f9d` and a bounded capture
+smoke test ran once (IMX219 sensor, 30/30 valid BGR 720x1280 frames, exact
+indices 0-29, monotonic timestamps, clean close, exit 0). Evidence:
+`reports/device_audit/phase45a_csi_smoke.md` +
+`reports/device_audit/phase45a_csi_smoke.json`. Capture smoke test only; no
+FPS, latency, power, ROI, B2 live inference, or deployment claim.
+
 ## Suggested order (live baseline before B3)
 
-1. Frame acquisition + stable buffering (fix import-time camera open;
-   frame-source contract/adapters exist, CSI + buffering pending).
+1. Frame acquisition + stable buffering — adapter implemented (Phase 4.5A,
+   `CsiCameraFrameSource`, bounded appsink, no import-time camera open);
+   buffering stays in GStreamer by design, no Python queue.
 2. ROI configuration + validation (schema/validator exist; real annotations and
    overlay review pending).
 3. B2 live inference integration (first working live baseline; the per-slot

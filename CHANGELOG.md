@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-25 — Phase 4.5A CSI frame source + bounded capture PASS
+
+- feat: `src/jetson_cv/runtime/csi.py` — `CsiCameraFrameSource` implementing
+  the `FrameSource` contract for the Jetson CSI camera (`nvarguscamerasrc`,
+  BGR output): explicit open/close; strict config validation (sensor,
+  capture/display size, framerate, flip); testable pipeline builder;
+  bounded appsink (`max-buffers=1 drop=true sync=false`); lazy OpenCV;
+  source-owned indices; monotonic capture timestamps; `source_timestamp`
+  always `None`; `FrameReadError` + deterministic release on failed/invalid
+  reads (no stale frames, no silent reconnect); 3.6-compatible.
+- test: `tests/unit/test_csi_frame_source.py` — 31 host-side tests with a
+  fake capture (pipeline/config, lazy import via subprocess isolation,
+  open/reads, dimensions/dtype/order/timestamps, open/read failures,
+  no-stale-frame, close semantics, repeated open, no import-time camera).
+- device: revision 0686f9d bundled (8,350,444 bytes, SHA-256
+  `764a6754…9767ae6`) and cloned to isolated Nano directory
+  `/home/pjazzy/jetson-cv-csi-0686f9d` (detached, clean); preflight showed
+  IMX219 bound, `nvarguscamerasrc` 1.0.0, OpenCV/GStreamer YES,
+  `/dev/video0`, nvargus-daemon active; single 30-frame smoke run PASS
+  (valid frames, exact indices, monotonic stamps, clean close, exit 0).
+  Evidence: `reports/device_audit/phase45a_csi_smoke.md` +
+  `phase45a_csi_smoke.json`.
+- docs: architecture/contracts/roadmap updated. Capture smoke only; no FPS,
+  latency, power, ROI, B2 live inference, or deployment claim.
+
 ## 2026-11-25 — Phase 4.4C bounded Nano conformance (PASS)
 
 - provision: exact reviewed revision `78e3dfb` bundled (`git bundle`,

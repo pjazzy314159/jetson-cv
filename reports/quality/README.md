@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 439 passed**, 0 failed, 0 errors. Unit: 383 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 439. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 470 passed**, 0 failed, 0 errors. Unit: 414 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, csi_frame_source 31, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 470. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
@@ -28,12 +28,13 @@
 - Final error-report closure (Phase 4.3.4, NOT RUN): non-fatal environment metadata, structured crop-read/controller-construction failures, JSON CLI argument errors. Host-side synthetic regression tests only; no Nano execution.
 - Protocol amendment (Phase 4.4B, NOT RUN): explicit pre-execution fix replacing the unselectable "2 nested segments under the first key" rule with first-2-sorted-keys/one-wrapped-sequence-each (`sequence_index` replaces `segment_index`), after read-only device forensics (960 keys / 18,982 obs). Host-side synthetic regression tests only; no Nano execution under either rule.
 - Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
+- CSI frame source + bounded capture (Phase 4.5A, PASS 2026-11-25): `CsiCameraFrameSource` with explicit open/close, strict config, bounded appsink, lazy OpenCV; 31 host fake-capture tests; exact revision 0686f9d provisioned to an isolated Nano directory and a bounded 30-frame capture smoke test passed (IMX219, valid frames, exact indices, clean close). Evidence: `reports/device_audit/phase45a_csi_smoke.md` + `phase45a_csi_smoke.json`. Capture smoke only.
 
 ## Skipped / blocked (honest, not silent)
 
 - `jetson` marker: no tests collected (no on-device pytest run in this pass; bounded Nano conformance established via the standalone harness run in Phase 4.4C, not via pytest).
 - `infra` marker: no DB/service in project — nothing to test.
-- CSI/live camera: no adapter and no live-camera test in this phase; only deterministic offline runtime tests.
+- CSI/live camera: bounded 30-frame capture smoke test passed on the Nano in Phase 4.5A (IMX219); no continuous streaming, FPS, power, ROI, or live-inference validation in this phase; otherwise deterministic offline runtime tests.
 - Lint/typecheck: no ruff/mypy config in repo; skipped (not applicable).
 
 ## Git/staging hygiene (this pass)
