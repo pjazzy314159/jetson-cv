@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 411 passed**, 0 failed, 0 errors. Unit: 355 (benchmark_generators 4, cadence 33, conformance_helpers 64, controller 31, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 411. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 425 passed**, 0 failed, 0 errors. Unit: 369 (benchmark_generators 4, cadence 33, conformance_helpers 78, controller 31, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 425. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area
@@ -25,6 +25,7 @@
 - Conformance harness hardening (Phase 4.3.1, NOT RUN): strict prerequisite/selection validation, full field-by-field dataset comparison, deterministic audit-control sequence, PASS/FAIL/NOT_RUN semantics. Host-side synthetic helper tests only; no Nano execution.
 - Conformance diagnostic correctness (Phase 4.3.2, NOT RUN): FAIL stays FAIL with zero compared, separated dataset/audit accounting, strict prediction types. Host-side synthetic regression tests only; no Nano execution.
 - Conformance execution boundaries (Phase 4.3.3, NOT RUN): full per-observation exception boundary, sequence abort with exact tail accounting, setup failures as NOT_RUN JSON. Host-side synthetic regression tests only; no Nano execution.
+- Final error-report closure (Phase 4.3.4, NOT RUN): non-fatal environment metadata, structured crop-read/controller-construction failures, JSON CLI argument errors. Host-side synthetic regression tests only; no Nano execution.
 
 ## Skipped / blocked (honest, not silent)
 

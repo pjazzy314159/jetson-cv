@@ -123,6 +123,14 @@ and wraps dependency/model/reference-module/weight/CUDA/adapter setup as
 failures now always produce JSON reports. No policy/model/preprocessing/
 selection/audit-protocol change; Nano execution remains NOT RUN.
 
+Phase 4.3.4 (correctness-only, NOT RUN) makes environment metadata non-fatal
+(`safe_module_version` handles `ImportError`/`OSError`/`RuntimeError` without
+importing optional dependencies before setup), converts dataset `imread`
+`None`/exceptions into structured `dataset_crop_read` failures, protects
+dataset and audit-control controller construction with exact all-failed
+accounting, and normalizes invalid CLI arguments into `NOT_RUN` JSON
+(`error.stage="arguments"`, non-zero exit). Nano execution remains NOT RUN.
+
 ## Suggested order (live baseline before B3)
 
 1. Frame acquisition + stable buffering (fix import-time camera open;

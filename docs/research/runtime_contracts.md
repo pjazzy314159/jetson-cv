@@ -370,6 +370,25 @@ before comparison execution and produce `NOT_RUN` with a structured stage
 (`match=False`, zero compared, non-zero exit); only failures after comparison
 begins are `FAIL`.
 
+Phase 4.3.4 closed the remaining error-report gaps without touching policy,
+model, preprocessing, selection, or audit protocol. Environment metadata is
+best-effort: `safe_module_version` reports a version, `MISSING` for a genuine
+`ImportError`, or `ERROR: <type>: <message>` for `OSError`/`RuntimeError`/other
+import failures, and can never prevent JSON output. Optional dependencies are
+not imported before the explicit setup stage; versions are filled from the
+already-loaded modules after setup. Dataset crop loading (both `imread`
+returning `None` and raised OpenCV-style errors) is a structured
+`dataset_crop_read` sequence failure counting all selected observations as
+failed exactly once. Controller construction is a sequence-level boundary
+(`controller_construction`, `audit_controller_construction`) with the same
+all-failed/zero-compared accounting and a fresh controller for the next
+sequence; audit-control accounting subtracts already-accounted observations so
+a late setup failure cannot double count. Invalid CLI arguments (including
+non-numeric `--limit` and unknown flags) are converted by a non-exiting
+`argparse` subclass into `NOT_RUN` JSON with `error.stage="arguments"` and a
+non-zero exit; positive-integer validation is unchanged. Nano execution remains
+NOT RUN.
+
 ## 7. Python 3.6 and import boundaries
 
 The runtime package is written for the Nano's Python 3.6.9: no dataclasses,

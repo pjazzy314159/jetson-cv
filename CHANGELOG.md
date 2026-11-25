@@ -1,6 +1,23 @@
 # Changelog
 
-## 2026-11-24 — Phase 4.3.3 conformance execution boundaries (NOT RUN)
+## 2026-11-25 — Phase 4.3.4 final error-report closure (NOT RUN)
+
+- fix: environment metadata is best-effort and non-fatal
+  (`safe_module_version` handles ImportError/OSError/RuntimeError); optional
+  dependencies are not imported before the setup stage, versions are filled
+  after setup, and metadata can never suppress JSON.
+- fix: dataset `imread` returning None or raising OpenCV-style errors becomes a
+  structured `dataset_crop_read` failure counting all selected observations
+  once; controller construction is protected per sequence
+  (`controller_construction`, `audit_controller_construction`) with exact
+  accounting and fresh next-sequence controller.
+- fix: invalid CLI arguments (non-numeric/unknown `--limit`, unknown flags)
+  emit `NOT_RUN` JSON with `error.stage="arguments"` and non-zero exit.
+- test: 14 new synthetic host-side regression tests; no Jetson/CUDA/weights.
+- No policy/model/preprocessing/selection/threshold change; Nano execution
+  NOT RUN.
+
+## 2026-11-25 — Phase 4.3.3 conformance execution boundaries (NOT RUN)
 
 - fix: per-observation preprocessing/signal/reference-tensor work moved inside
   one exception boundary that preserves the exact stage/message; reference

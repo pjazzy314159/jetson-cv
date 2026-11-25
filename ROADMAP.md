@@ -40,6 +40,10 @@ Single canonical plan. Historical thesis plans are superseded (see
   exception boundary, sequence abort with exact tail accounting, setup
   failures as NOT_RUN JSON) with host-side regression tests; Nano execution
   still BLOCKED / NOT RUN.
+- [x] Phase 4.3.4 final error-report closure (non-fatal environment metadata,
+  structured crop-read/controller-construction failures, JSON CLI argument
+  errors) with host-side regression tests; Nano execution still BLOCKED /
+  NOT RUN.
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).
