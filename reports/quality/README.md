@@ -21,16 +21,17 @@
 - FR-06: automated — accuracy without ground truth raises; UI shows token.
 - Runtime foundation (Phase 4.1): frame order/EOF/failed reads/resource cleanup/BGR validation, mocked video capture, ROI schema + polygon geometry, cadence validation/sampling, Python 3.6 static syntax/import check. Synthetic fixtures only; no camera. See `docs/research/runtime_contracts.md`.
 - B2 per-slot controller (Phase 4.2): frozen 32x32 signal, exact `d > 12.0` / audit-8 scheduling, last-classified comparison, slot isolation, transactional classifier failure, invalid-input rejection, deterministic golden sequences. Injected synthetic classifier only; no model or live inference.
-- B2 hardening + SmallCNN adapter (Phase 4.3, offline only): immutable config, binary prediction validation, exact reference SmallCNN + 128x128 preprocessing, hash-verified loader, CUDA/CPU device handling. Windows synthetic + fake-torch/model tests only. Nano weight re-verification + on-device conformance BLOCKED (Jetson unreachable; procedure predeclared in `reports/consolidation/phase43_nano_conformance.py`, NOT RUN).
-- Conformance harness hardening (Phase 4.3.1, NOT RUN): strict prerequisite/selection validation, full field-by-field dataset comparison, deterministic audit-control sequence, PASS/FAIL/NOT_RUN semantics. Host-side synthetic helper tests only; no Nano execution.
+- B2 hardening + SmallCNN adapter (Phase 4.3, offline only): immutable config, binary prediction validation, exact reference SmallCNN + 128x128 preprocessing, hash-verified loader, CUDA/CPU device handling. Windows synthetic + fake-torch/model tests only. Nano weight re-verification + on-device conformance completed in Phase 4.4C (bounded PASS, see below).
+- Conformance harness hardening (Phase 4.3.1): strict prerequisite/selection validation, full field-by-field dataset comparison, deterministic audit-control sequence, PASS/FAIL/NOT_RUN semantics. Host-side synthetic helper tests; Nano execution in Phase 4.4C (bounded PASS, see below).
 - Conformance diagnostic correctness (Phase 4.3.2, NOT RUN): FAIL stays FAIL with zero compared, separated dataset/audit accounting, strict prediction types. Host-side synthetic regression tests only; no Nano execution.
 - Conformance execution boundaries (Phase 4.3.3, NOT RUN): full per-observation exception boundary, sequence abort with exact tail accounting, setup failures as NOT_RUN JSON. Host-side synthetic regression tests only; no Nano execution.
 - Final error-report closure (Phase 4.3.4, NOT RUN): non-fatal environment metadata, structured crop-read/controller-construction failures, JSON CLI argument errors. Host-side synthetic regression tests only; no Nano execution.
 - Protocol amendment (Phase 4.4B, NOT RUN): explicit pre-execution fix replacing the unselectable "2 nested segments under the first key" rule with first-2-sorted-keys/one-wrapped-sequence-each (`sequence_index` replaces `segment_index`), after read-only device forensics (960 keys / 18,982 obs). Host-side synthetic regression tests only; no Nano execution under either rule.
+- Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
 
 ## Skipped / blocked (honest, not silent)
 
-- `jetson` marker: no tests collected (no on-device pytest run in this pass; Phase 4.3 Nano conformance additionally BLOCKED by unreachable Jetson).
+- `jetson` marker: no tests collected (no on-device pytest run in this pass; bounded Nano conformance established via the standalone harness run in Phase 4.4C, not via pytest).
 - `infra` marker: no DB/service in project — nothing to test.
 - CSI/live camera: no adapter and no live-camera test in this phase; only deterministic offline runtime tests.
 - Lint/typecheck: no ruff/mypy config in repo; skipped (not applicable).

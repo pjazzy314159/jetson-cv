@@ -47,8 +47,13 @@ Single canonical plan. Historical thesis plans are superseded (see
 - [x] Phase 4.4B conformance protocol amendment (explicit pre-execution fix:
   first 2 sorted manifest keys with one wrapped sequence each replace the
   unselectable "2 nested segments under the first key" rule; `sequence_index`
-  replaces `segment_index`) with host-side regression tests; Nano execution
-  still BLOCKED / NOT RUN (no run under either rule).
+  replaces `segment_index`) with host-side regression tests; superseded by the
+  Phase 4.4C bounded execution (no run under 4.4B itself).
+- [x] Phase 4.4C bounded Nano conformance (PASS 2026-11-25): exact revision
+  78e3dfb provisioned via Git bundle to an isolated Nano directory; model/
+  reference SHAs, frozen config, manifest, and 18/18 crops verified; harness
+  run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all
+  matched, exit 0. Evidence in `reports/device_audit/`. Bounded parity only.
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).

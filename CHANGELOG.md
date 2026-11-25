@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-25 — Phase 4.4C bounded Nano conformance (PASS)
+
+- provision: exact reviewed revision `78e3dfb` bundled (`git bundle`,
+  8,334,310 bytes, SHA-256
+  `ecb83ba52986d3a518313812339fd920cc2cb5814d758502dcad5c1ede9e5ee4`)
+  and cloned to the isolated Nano directory
+  `/home/pjazzy/jetson-cv-conformance-78e3dfb` (detached HEAD, clean tree);
+  bundle retained on device for provenance; original device files untouched.
+- preflight: Nano A02 (device-tree A02 identifiers, 4 GB class), L4T R32.6.1,
+  Python 3.6.9, torch 1.10.0 / CUDA 10.2 available, cv2 4.1.1, numpy 1.13.3,
+  TRT 8.0.1.6, cuDNN 8201; model/reference SHA-256 match; frozen `thr` 12.0 /
+  `audit` 8; manifest SHA matches forensics; amended helper selection yields
+  the expected 18 observations; 18/18 crops exist and decode.
+- run: amended harness executed exactly once (`--limit 9`): status PASS,
+  match true, 18 dataset + 10 audit-control comparisons, 0 failed, exit 0,
+  empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` +
+  `phase44c_conformance.json`.
+- docs: current-status claims updated (harness docstring, PROJECT, quality
+  README, contracts, architecture, roadmap). Bounded parity only; no
+  accuracy/F1/FPS/power/deployment claim.
+
 ## 2026-11-25 — Phase 4.4B conformance protocol amendment (NOT RUN)
 
 - amend: pre-execution correction of the Phase 4.3 sample-selection

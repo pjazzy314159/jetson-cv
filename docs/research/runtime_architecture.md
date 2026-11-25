@@ -9,7 +9,7 @@ is verified. Do not confuse replay metrics with live performance.
 | 2 | Parking-space ROI configuration | Partially implemented (schema only) | Versioned normalized-coordinate schema v1 + validator implemented (polygon geometry, self-intersection, duplicate IDs); no real ROI polygons supplied; no masking or crop extraction |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
-| 5 | Occupancy classifier | Partially implemented (offline adapter only) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; SmallCNN runtime adapter implemented offline with hash-verified loader (Windows fake-torch tests); Nano weight re-verification + on-device inference BLOCKED (Jetson unreachable); TensorRT engine provenance NOT VERIFIED |
+| 5 | Occupancy classifier | Partially implemented (offline adapter + bounded Nano parity) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; SmallCNN runtime adapter implemented offline with hash-verified loader (Windows fake-torch tests); Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); TensorRT engine provenance NOT VERIFIED |
 | 6 | Per-space state manager | Partially implemented (offline only) | Per-slot B2 state + audit counters exist offline (immutable, transactional); replay-only today; live state/event wiring: planned |
 | 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); live audit loop: planned |
 | 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
@@ -70,13 +70,14 @@ Implemented and tested offline on Windows (no camera, no Nano run):
   structure/state-dict keys (real torch), loader integrity, preprocessing
   exactness, deterministic inference, invalid-output rejection.
 - Nano conformance predeclared in
-  `reports/consolidation/phase43_nano_conformance.py` but NOT RUN: Jetson
-  unreachable (Tailscale starting; `jetson-ts`/`jetson-home` SSH timed out).
-  No weight re-verification, device/version check, or decision-parity result.
+  `reports/consolidation/phase43_nano_conformance.py` but NOT RUN in this
+  phase: Jetson unreachable (Tailscale starting; `jetson-ts`/`jetson-home`
+  SSH timed out). No weight re-verification, device/version check, or
+  decision-parity result at this phase (later established in Phase 4.4C).
 
-Still absent: Nano weight/SHA re-verification, on-device inference, live B2
-integration, ROI crop extraction, CSI adapter, and any live validation. No
-accuracy, F1, benchmark, or energy claim.
+Still absent at this phase: Nano weight/SHA re-verification, on-device
+inference, live B2 integration, ROI crop extraction, CSI adapter, and any
+live validation. No accuracy, F1, benchmark, or energy claim.
 
 ## Phase 4.3.1 hardened conformance harness (2026-11-24, NOT RUN)
 
@@ -104,8 +105,9 @@ Host-side regression coverage lives in
 `tests/unit/test_conformance_helpers.py` (synthetic, no Jetson/CUDA/weights).
 The `smallcnn` import-boundary test now uses a subprocess-isolated check.
 
-Still BLOCKED: all Nano execution, weight re-verification, and decision parity.
-No accuracy, F1, benchmark, energy, FPS, or live-deployment claim.
+Still absent: CSI/GStreamer adapter; no real ROI polygons; no live-camera, FPS,
+power, or deployment validation. Bounded Nano parity (Phase 4.4C) does not
+imply general accuracy, throughput, or readiness.
 
 Phase 4.3.2 (correctness-only, NOT RUN) fixed harness diagnostics without
 touching policy, model, preprocessing, or sample selection: execution failures
@@ -122,7 +124,8 @@ compared, controller state untouched, fresh controller for the next sequence),
 and wraps dependency/model/reference-module/weight/CUDA/adapter setup as
 `NOT_RUN` with structured stage errors. Reference signal and reference-policy
 failures now always produce JSON reports. No policy/model/preprocessing/
-selection/audit-protocol change; Nano execution remains NOT RUN.
+selection/audit-protocol change; Nano execution remained NOT RUN at this phase
+(see Phase 4.4C for the bounded PASS).
 
 Phase 4.3.4 (correctness-only, NOT RUN) makes environment metadata non-fatal
 (`safe_module_version` handles `ImportError`/`OSError`/`RuntimeError` without
@@ -130,7 +133,8 @@ importing optional dependencies before setup), converts dataset `imread`
 `None`/exceptions into structured `dataset_crop_read` failures, protects
 dataset and audit-control controller construction with exact all-failed
 accounting, and normalizes invalid CLI arguments into `NOT_RUN` JSON
-(`error.stage="arguments"`, non-zero exit). Nano execution remains NOT RUN.
+(`error.stage="arguments"`, non-zero exit). Nano execution remained NOT RUN at
+this phase (see Phase 4.4C for the bounded PASS).
 
 Phase 4.4B (explicit pre-execution protocol amendment, NOT RUN) corrects the
 sample-selection contract without touching policy, model, preprocessing,
@@ -141,7 +145,16 @@ segments under the first key" rule is replaced by "first 2 sorted keys, one
 unwrapped sequence each" (expected 18 observations at `--limit 9`).
 `segment_index` is renamed to `sequence_index` in reports and tests.
 Forensic record: `reports/consolidation/phase44a_manifest_forensics.md`.
-Nano execution remains NOT RUN.
+
+Phase 4.4C (bounded execution, PASS 2026-11-25) provisioned exact revision
+78e3dfb via Git bundle to the isolated Nano directory
+`/home/pjazzy/jetson-cv-conformance-78e3dfb`, verified all prerequisites
+(model/reference SHAs, frozen `thr` 12.0 / `audit` 8, manifest, 18/18 crops),
+and ran the amended harness once (`--limit 9`): 18 dataset + 10
+audit-control comparisons, all matched, exit 0, empty stderr. Evidence:
+`reports/device_audit/phase44c_preflight.md` +
+`reports/device_audit/phase44c_conformance.json`. Bounded parity only; no
+accuracy, FPS, power, or deployment claim.
 
 ## Suggested order (live baseline before B3)
 

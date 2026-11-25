@@ -24,11 +24,13 @@ Implemented and verified (committed evidence):
 
 Partially implemented: dashboard, run manifests, statistics artifacts, offline
 runtime foundation (frame source, ROI, cadence, B2 controller, SmallCNN
-adapter). Nano conformance for the adapter is predeclared but BLOCKED.
+adapter). Nano conformance for the adapter PASSED its bounded single-sample
+check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
+matched; see `reports/device_audit/phase44c_preflight.md`).
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
-Blocked: PLds LODO, PKLot full recompute, power measurement, Nano SSH access
-for Phase 4.3 conformance (Tailscale starting 2026-11-24).
+Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
+Tailscale verified working 2026-11-25 (`jetson-ts`).
 
 ## Verified evidence (summary)
 

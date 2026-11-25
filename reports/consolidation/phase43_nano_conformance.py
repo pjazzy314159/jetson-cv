@@ -1,9 +1,12 @@
 """Bounded Nano offline conformance for Phase 4.3 (RUN ON NANO ONLY).
 
-Status: PREDECLARED, NOT RUN. Jetson was unreachable from the Windows dev host
-(Tailscale starting, SSH to jetson-ts and jetson-home timed out), so no Nano
-execution has occurred. This script records the exact procedure and sample
-selection to be executed when access is restored. Do not edit the selection
+Status: PASS (bounded, single execution 2026-11-25). The Nano was reachable
+via `jetson-ts` (Tailscale); the exact reviewed revision 78e3dfb was
+provisioned to an isolated device directory, all prerequisites verified, and
+this script was executed exactly once with `--limit 9` (18 dataset + 10
+audit-control comparisons, all matched, exit 0). Full evidence:
+`reports/device_audit/phase44c_preflight.md` +
+`reports/device_audit/phase44c_conformance.json`. Do not edit the selection
 after the first run; record any deviation as a protocol violation.
 
 Phase 4.4B amendment (pre-execution): Phase 4.4A forensics showed the device

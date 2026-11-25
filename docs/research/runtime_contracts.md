@@ -1,12 +1,14 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
 Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
-SmallCNN adapter, and Phase 4.3.1 hardened conformance harness implemented and
-tested offline (Windows, Python 3.11)**.
+SmallCNN adapter, Phase 4.3.1 hardened conformance harness, and Phase 4.4C
+bounded Nano conformance (PASS, single execution) implemented and tested**.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
-Nano offline conformance is **BLOCKED (NOT RUN)**: Jetson was unreachable
-(Tailscale starting; SSH to `jetson-ts`/`jetson-home` timed out), so no
-on-device execution has occurred.
+Nano offline conformance **PASSED its bounded check 2026-11-25** (exact
+revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
+10 audit-control comparisons, all matched; evidence in
+`reports/device_audit/`). Broader on-device validation (live camera, FPS,
+power) remains future work.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -16,7 +18,8 @@ system:
 - No crop extraction from full frames exists.
 - No live B2 integration exists; the B2 per-slot scheduler is an offline-tested
   component. The SmallCNN adapter is offline-tested with injected fakes on
-  Windows; Nano weight/decision conformance has NOT been run.
+  Windows; bounded Nano weight/decision conformance PASSED in Phase 4.4C
+  (single execution, exact revision, isolated device directory).
 - No live-camera or on-device test has been performed.
 - No temporal or decision equivalence with the offline CNRPark-EXT experiment
   is claimed.
@@ -30,7 +33,7 @@ system:
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
-| `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; Nano conformance BLOCKED) |
+| `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
 | `reports/consolidation/check_py36_syntax.py` | Static 3.6 grammar/import check | Implemented |
 
 `jetson_cv/runtime/__init__.py` imports nothing, so importing the package never
@@ -309,14 +312,17 @@ classifier of the Phase 4.2 controller. Verified against
   load; `eval()` mode; explicit device. `device="cuda"` refuses silent CPU
   fallback. Nano baseline path `/home/pjazzy/cls_full.pt`, SHA-256
   `427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc`
-  (re-verification on Nano BLOCKED, see below).
+  (re-verified on Nano in Phase 4.4C, see below).
 - No training, no shared model state across instances unless the caller shares
   one explicitly, no ROI/camera/Flask coupling.
 
-Nano offline conformance (BLOCKED, NOT RUN): procedure and deterministic sample
-selection are predeclared in `reports/consolidation/phase43_nano_conformance.py`
+Nano offline conformance (bounded PASS 2026-11-25, Phase 4.4C): procedure and
+deterministic sample selection are predeclared in
+`reports/consolidation/phase43_nano_conformance.py`
 (first 2 sorted manifest keys, one wrapped sequence per key, `--limit`
-observations each, per-sequence boundaries preserved). The hardened harness (Phase 4.3.1) compares,
+observations each, per-sequence boundaries preserved). The exact reviewed
+revision was provisioned to an isolated Nano directory and the harness was
+run once: 18 dataset + 10 audit-control comparisons, all matched. The hardened harness (Phase 4.3.1) compares,
 per observation: 32x32 B2 signals (`sig_of` vs `compute_b2_signal`, exact array
 equality), 128x128 NCHW preprocessing (exact equality), recorded reference
 predictions vs runtime `prediction` for every invocation, invocation decisions,
@@ -386,8 +392,8 @@ sequence; audit-control accounting subtracts already-accounted observations so
 a late setup failure cannot double count. Invalid CLI arguments (including
 non-numeric `--limit` and unknown flags) are converted by a non-exiting
 `argparse` subclass into `NOT_RUN` JSON with `error.stage="arguments"` and a
-non-zero exit; positive-integer validation is unchanged. Nano execution remains
-NOT RUN.
+non-zero exit; positive-integer validation is unchanged. Nano execution remained
+NOT RUN at this phase (see Phase 4.4C for the bounded PASS).
 
 Phase 4.4B (explicit pre-execution protocol amendment, NOT RUN) corrected
 the sample-selection contract after Phase 4.4A read-only forensics showed
@@ -397,7 +403,9 @@ the original rule assumed 2 nested segments under the first key and could
 never select anything. The amended rule selects the first 2 sorted keys and
 unwraps each key's single sequence; report/test field `segment_index` is now
 `sequence_index`. No policy, model, preprocessing, threshold, audit,
-comparison, or accounting change; Nano execution remains NOT RUN. Forensic
+comparison, or accounting change. Phase 4.4C then executed this amended
+protocol once on the Nano (bounded PASS; evidence in
+`reports/device_audit/`). Forensic
 record: `reports/consolidation/phase44a_manifest_forensics.md`.
 
 ## 7. Python 3.6 and import boundaries
@@ -416,17 +424,18 @@ module with `feature_version=(3, 6)` and additionally rejects:
 
 Lazy imports inside functions (OpenCV in `VideoFileFrameSource.open`, the B2
 signal function, and all SmallCNN/torch/cv2 use) are allowed. This is a static
-check, not proof of on-device execution; no Jetson test was run in this phase
-(conformance script is 3.6-parse-clean but UNEXECUTED).
+check, not proof of end-to-end execution; the conformance script additionally
+passed its bounded on-device run in Phase 4.4C (18 + 10 comparisons).
 
 ## 8. Explicit remaining blockers
 
 - No CSI/GStreamer adapter; no camera stream has been opened.
 - No real ROI polygons; annotation and visual overlay review are still needed.
 - No ROI masking/crop extraction is implemented, by design.
-- SmallCNN adapter exists offline only: no Nano weight re-verification, no
-  on-device inference, no live B2 integration, no TensorRT conversion.
+- SmallCNN adapter: bounded Nano conformance PASSED in Phase 4.4C (weight
+  re-verified on device, 18 + 10 comparisons matched); no live B2
+  integration, no TensorRT conversion.
 - No deployment cadence has been chosen.
-- No live or on-device validation exists; all evidence is offline unit and
-  integration testing on synthetic fixtures. Nano conformance predeclared but
-  BLOCKED (Jetson unreachable).
+- No live-camera, FPS, power, or deployment validation exists; all other
+  evidence is offline unit and integration testing on synthetic fixtures
+  plus the bounded 4.4C parity run.
