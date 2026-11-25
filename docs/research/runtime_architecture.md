@@ -84,10 +84,11 @@ No Jetson execution attempted in this phase (SSH/Tailscale recovery explicitly
 out of scope). The harness in
 `reports/consolidation/phase43_nano_conformance.py` now:
 
-- Rejects `--limit 0`/negative/non-integer, empty manifests, insufficient or
-  empty segments, mismatched path/label counts, and unexpected frozen config
+- Rejects `--limit 0`/negative/non-integer, empty manifests, fewer than two
+  keys, empty/multi-sequence wrappers, empty sequences, malformed pairs,
+  invalid rel paths, and unexpected frozen config
   (`thr` 12.0, `audit` 8); verifies weight + reference SHA-256 and records
-  manifest/config SHA-256 plus the exact key/segment/path/count selection
+  manifest/config SHA-256 plus the exact key/sequence/path/count selection
   before any inference, aborting (NOT_RUN/FAIL, never PASS) on any failure.
 - Compares, per observation, 32x32 signals, 128x128 NCHW tensors, recorded
   reference predictions vs runtime predictions, invocation decisions, states,
@@ -130,6 +131,17 @@ importing optional dependencies before setup), converts dataset `imread`
 dataset and audit-control controller construction with exact all-failed
 accounting, and normalizes invalid CLI arguments into `NOT_RUN` JSON
 (`error.stage="arguments"`, non-zero exit). Nano execution remains NOT RUN.
+
+Phase 4.4B (explicit pre-execution protocol amendment, NOT RUN) corrects the
+sample-selection contract without touching policy, model, preprocessing,
+thresholds, audit interval, or comparison semantics: read-only Phase 4.4A
+forensics proved the device `full_days.json` holds one wrapped sequence per
+top-level key (960 keys / 18,982 observations), so the original "first 2
+segments under the first key" rule is replaced by "first 2 sorted keys, one
+unwrapped sequence each" (expected 18 observations at `--limit 9`).
+`segment_index` is renamed to `sequence_index` in reports and tests.
+Forensic record: `reports/consolidation/phase44a_manifest_forensics.md`.
+Nano execution remains NOT RUN.
 
 ## Suggested order (live baseline before B3)
 

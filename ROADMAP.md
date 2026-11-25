@@ -44,6 +44,11 @@ Single canonical plan. Historical thesis plans are superseded (see
   structured crop-read/controller-construction failures, JSON CLI argument
   errors) with host-side regression tests; Nano execution still BLOCKED /
   NOT RUN.
+- [x] Phase 4.4B conformance protocol amendment (explicit pre-execution fix:
+  first 2 sorted manifest keys with one wrapped sequence each replace the
+  unselectable "2 nested segments under the first key" rule; `sequence_index`
+  replaces `segment_index`) with host-side regression tests; Nano execution
+  still BLOCKED / NOT RUN (no run under either rule).
 - [ ] Live runtime frame acquisition + stable buffering (Jetson; CSI adapter and buffering still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).

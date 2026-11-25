@@ -315,8 +315,8 @@ classifier of the Phase 4.2 controller. Verified against
 
 Nano offline conformance (BLOCKED, NOT RUN): procedure and deterministic sample
 selection are predeclared in `reports/consolidation/phase43_nano_conformance.py`
-(sorted manifest keys, first key, first 2 segments, `--limit` observations each,
-per-sequence boundaries preserved). The hardened harness (Phase 4.3.1) compares,
+(first 2 sorted manifest keys, one wrapped sequence per key, `--limit`
+observations each, per-sequence boundaries preserved). The hardened harness (Phase 4.3.1) compares,
 per observation: 32x32 B2 signals (`sig_of` vs `compute_b2_signal`, exact array
 equality), 128x128 NCHW preprocessing (exact equality), recorded reference
 predictions vs runtime `prediction` for every invocation, invocation decisions,
@@ -324,7 +324,7 @@ states, change scores (tolerance 1e-6), inferred reasons (`first_observation` /
 `change` / `periodic_audit` / `retained`, change precedence on coincidence),
 and observations-since-classification counters. Prerequisites (weight + reference
 SHA-256, frozen `thr` 12.0 / `audit` 8, manifest/config SHA-256, exact key /
-segment / path / count record) abort before inference on any mismatch.
+sequence / path / count record) abort before inference on any mismatch.
 `--limit` must be a positive integer; empty selections, empty sequences,
 mismatched counts, and missing crops can never yield PASS. Predictions are
 strictly typed (Python `int` 0/1 or NumPy integer 0/1; booleans, floats,
@@ -388,6 +388,17 @@ non-numeric `--limit` and unknown flags) are converted by a non-exiting
 `argparse` subclass into `NOT_RUN` JSON with `error.stage="arguments"` and a
 non-zero exit; positive-integer validation is unchanged. Nano execution remains
 NOT RUN.
+
+Phase 4.4B (explicit pre-execution protocol amendment, NOT RUN) corrected
+the sample-selection contract after Phase 4.4A read-only forensics showed
+the device `full_days.json` maps each top-level key to exactly one wrapped
+chronological sequence (960 keys / 18,982 observations, 0 malformed), while
+the original rule assumed 2 nested segments under the first key and could
+never select anything. The amended rule selects the first 2 sorted keys and
+unwraps each key's single sequence; report/test field `segment_index` is now
+`sequence_index`. No policy, model, preprocessing, threshold, audit,
+comparison, or accounting change; Nano execution remains NOT RUN. Forensic
+record: `reports/consolidation/phase44a_manifest_forensics.md`.
 
 ## 7. Python 3.6 and import boundaries
 

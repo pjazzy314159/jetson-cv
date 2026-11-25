@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-25 — Phase 4.4B conformance protocol amendment (NOT RUN)
+
+- amend: pre-execution correction of the Phase 4.3 sample-selection
+  contract. Phase 4.4A read-only device forensics proved `full_days.json`
+  maps each top-level key to exactly one wrapped chronological sequence
+  (960 keys / 18,982 observations, 0 malformed / 0 empty / unique paths),
+  matching how `nano_replay.py` consumes one `seg` per sequence — so the
+  original "first 2 nested segments under the first key" rule could never
+  select anything. Amended rule: first 2 sorted keys, unwrap each key's
+  single sequence, first `--limit` observations per sequence, no
+  cross-key concatenation, fresh controller per sequence (expected 18
+  observations at `--limit 9`).
+- rename: report/test field `segment_index` → `sequence_index`; strict
+  wrapper validation (exactly one nested sequence, non-empty, well-formed
+  `[rel, label]` pairs, non-empty rel paths); all other execution,
+  comparison, and accounting semantics unchanged (frozen `thr` 12.0 /
+  `audit` 8, SHA checks, 1e-6 tolerance, audit-control ×10, PASS/FAIL/NOT_RUN).
+- test: `tests/unit/test_conformance_helpers.py` — device-schema fixture
+  (`manifest_two_sequences`), 14 new host-side selection-contract tests
+  (ordering, unwrapping, truncation, metadata, 8 rejection paths,
+  no-concatenation, per-sequence controller independence, 960-key
+  variable-length shape test); no Jetson/CUDA/weights/dataset.
+- docs: forensic record `reports/consolidation/phase44a_manifest_forensics.md`;
+  contract/architecture/roadmap updates. No Nano execution under either
+  protocol rule. Nano conformance remains BLOCKED / NOT RUN.
+
 ## 2026-11-25 — Phase 4.3.4 final error-report closure (NOT RUN)
 
 - fix: environment metadata is best-effort and non-fatal
