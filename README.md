@@ -64,8 +64,10 @@ crops, frozen configuration. Per-observation records persisted in
 - PLds LODO: blocked by dataset access (request from original authors).
 - Power/energy: not measured (no instrumentation); invocation reduction is not
   an energy claim.
-- Live CSI-camera deployment as a complete product: not verified by replay;
-  the verified result is offline replay plus component-level Jetson measurements.
+- Live CSI-camera deployment as a complete product: not verified; a bounded
+  30-frame capture smoke test passed on the Nano (Phase 4.5A), which does not
+  establish deployment readiness. The verified result is otherwise offline
+  replay plus component-level Jetson measurements.
 - B3 risk-and-staleness scheduler: specified candidate only
   (`docs/research/b3_proposal.md`, decision REVISE); not implemented, not validated.
 - LLM/host-side reasoning, multi-camera setup: future work.
@@ -92,8 +94,11 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
 
 - `src/jetson_cv/` — evaluation toolkit (metrics, paired bootstrap, replay,
   ablation runner, CLI). Pure Python; Jetson-only deps never imported at load.
-  `src/jetson_cv/runtime/` holds the Phase 4.1 frame-source, ROI, and
-  observation-cadence contracts only (no camera/B2 runtime yet).
+  `src/jetson_cv/runtime/` holds the frame-source contract, in-memory and
+  video-file adapters, the CSI/GStreamer adapter (`CsiCameraFrameSource`;
+  bounded Nano capture smoke-tested in Phase 4.5A), ROI schema and validator,
+  observation cadence, and the B2 per-slot controller + SmallCNN adapter
+  (offline-tested; B2 live integration not implemented).
 - `dashboard/app.py` — Flask workbench (overview, metrics, benchmark,
   literature, novelty, data quality, CSV/JSON/Markdown export).
 - `experiments/results/` — result artifacts (v1 credit copies, v2 relabelled,

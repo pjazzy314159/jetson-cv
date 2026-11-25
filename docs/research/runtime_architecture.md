@@ -5,7 +5,7 @@ is verified. Do not confuse replay metrics with live performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
-| 1 | Camera / video input | Partially implemented (no live adapter) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters implemented and tested (Phase 4.1, `src/jetson_cv/runtime/`); CSI streamer `app.py` still opens the camera at import and has no buffering, recording, ROI support, or CSI adapter |
+| 1 | Camera / video input | Partially implemented (CSI adapter + bounded smoke test) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A, `src/jetson_cv/runtime/`); bounded 30-frame Nano capture smoke test PASSED; continuous streaming integration pending; CSI streamer `app.py` still opens the camera at import and is not used by the runtime |
 | 2 | Parking-space ROI configuration | Partially implemented (schema only) | Versioned normalized-coordinate schema v1 + validator implemented (polygon geometry, self-intersection, duplicate IDs); no real ROI polygons supplied; no masking or crop extraction |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
@@ -15,7 +15,7 @@ is verified. Do not confuse replay metrics with live performance.
 | 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
 | 9 | Local monitoring interface | Partially implemented | Flask workbench reads stored records (verified offline); live stream view: planned |
 
-## Phase 4.1 implemented foundation (2026-11-24)
+## Phase 4.1 implemented foundation (2026-11-24; state at Phase 4.1 completion)
 
 Implemented and tested offline on Windows (no camera, no Jetson run):
 
@@ -23,7 +23,8 @@ Implemented and tested offline on Windows (no camera, no Jetson run):
   indices/capture timestamps, explicit EOF and `FrameReadError` behavior,
   deterministic close.
 - `jetson_cv.runtime.adapters`: deterministic in-memory source and lazy-OpenCV
-  video-file source with mocked-capture tests. No CSI/GStreamer adapter.
+  video-file source with mocked-capture tests. No CSI/GStreamer adapter yet
+  (added in Phase 4.5A).
 - `jetson_cv.runtime.roi`: versioned normalized-coordinate ROI schema v1 with
   duplicate-ID, range, degeneracy, and self-intersection validation. No real
   ROI polygons and no masking/cropping.
@@ -32,9 +33,10 @@ Implemented and tested offline on Windows (no camera, no Jetson run):
   counters. The deployment cadence is deliberately unset.
 - Python 3.6 static grammar/import-boundary check for the runtime package.
 
-Still planned: CSI adapter, stable buffering, real ROI annotation, crop
+Still planned at Phase 4.1 completion: CSI adapter, stable buffering, real ROI annotation, crop
 extraction, B2 live scheduler/classifier integration, per-slot state, live
-telemetry, and any live test. See `docs/research/runtime_contracts.md`.
+telemetry, and any live test. See `docs/research/runtime_contracts.md`. (CSI
+adapter + bounded capture smoke test landed in Phase 4.5A.)
 
 ## Phase 4.2 B2 per-slot controller (2026-11-24)
 

@@ -24,9 +24,12 @@ Implemented and verified (committed evidence):
 
 Partially implemented: dashboard, run manifests, statistics artifacts, offline
 runtime foundation (frame source, ROI, cadence, B2 controller, SmallCNN
-adapter). Nano conformance for the adapter PASSED its bounded single-sample
+adapter, CSI camera adapter). Nano conformance for the adapter PASSED its bounded single-sample
 check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
-matched; see `reports/device_audit/phase44c_preflight.md`).
+matched; see `reports/device_audit/phase44c_preflight.md`). Bounded Nano CSI
+capture smoke test PASSED (Phase 4.5A, 2026-11-25: 30/30 valid frames;
+see `reports/device_audit/phase45a_csi_smoke.md`). This does not constitute
+integrated live parking monitoring.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
@@ -82,13 +85,15 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 425 tests, consistency audit clean.
+- Full offline gate green: 471 tests, consistency audit clean.
 
 ## Current limitations
 
 - Single dataset family (CNRPark-EXT) for verified metrics; PKLot historical
   occupied-F1 only; PLds blocked.
-- Gated replay is offline; live runtime unverified.
+- Gated replay is offline. CSI capture adapter: bounded 30-frame smoke test
+  passed (Phase 4.5A). ROI extraction and B2 live integration: not
+  implemented. End-to-end parking monitoring: not verified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
 - MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.
