@@ -12,10 +12,11 @@ sys.path.insert(0, str(REPO_ROOT / "reports" / "consolidation"))
 import phase43_nano_conformance as harness  # noqa: E402
 
 
-def manifest_two_segments(n0=3, n1=2):
-    seg0 = [["s0_%d.jpg" % i, i % 2] for i in range(n0)]
-    seg1 = [["s1_%d.jpg" % i, (i + 1) % 2] for i in range(n1)]
-    return {"b-key": [seg0, seg1], "a-key": [seg0, seg1]}
+def manifest_two_sequences(n0=3, n1=2):
+    """Mirror the real device manifest: one wrapped sequence per key."""
+    seq_a = [["a_%d.jpg" % i, i % 2] for i in range(n0)]
+    seq_b = [["b_%d.jpg" % i, (i + 1) % 2] for i in range(n1)]
+    return {"b-key": [seq_b], "a-key": [seq_a]}
 
 
 def test_limit_zero_rejected():
@@ -48,33 +49,217 @@ def test_non_object_manifest_rejected():
         harness.select_samples([], 9)
 
 
-def test_insufficient_segments_rejected():
+def test_fewer_than_two_keys_rejected():
     with pytest.raises(ValueError):
+        harness.select_samples({}, 9)
+    with pytest.raises(ValueError):
+        # A single key with a valid wrapped sequence still cannot satisfy
+        # the two-sequence sample (mirrors the real single-segment schema).
         harness.select_samples({"only": [[["a.jpg", 0]]]}, 9)
+
+
+def test_empty_wrapper_rejected():
+    with pytest.raises(ValueError):
+        harness.select_samples(
+            {"k1": [], "k2": [[["a.jpg", 0]]]}, 9
+        )
+
+
+def test_multiple_sequences_per_key_rejected():
+    with pytest.raises(ValueError):
+        harness.select_samples(
+            {"k1": [[["a.jpg", 0]], [["b.jpg", 1]]],
+             "k2": [[["c.jpg", 0]]]},
+            9,
+        )
 
 
 def test_empty_selected_sequence_rejected():
     with pytest.raises(ValueError):
-        harness.select_samples({"k": [[], [["a.jpg", 0]]]}, 9)
+        harness.select_samples({"k1": [[]], "k2": [[["a.jpg", 0]]]}, 9)
 
 
 def test_valid_deterministic_selection():
-    manifest = manifest_two_segments(n0=4, n1=5)
+    manifest = manifest_two_sequences(n0=4, n1=5)
     first = harness.select_samples(manifest, 3)
     second = harness.select_samples(manifest, 3)
     assert first == second
-    assert first[0]["manifest_key"] == "a-key"
-    assert [item["segment_index"] for item in first] == [0, 1]
-    assert first[0]["rel_paths"] == ["s0_0.jpg", "s0_1.jpg", "s0_2.jpg"]
-    assert first[1]["rel_paths"] == ["s1_0.jpg", "s1_1.jpg", "s1_2.jpg"]
+    assert [item["manifest_key"] for item in first] == ["a-key", "b-key"]
+    assert [item["sequence_index"] for item in first] == [0, 1]
+    assert first[0]["rel_paths"] == ["a_0.jpg", "a_1.jpg", "a_2.jpg"]
+    assert first[1]["rel_paths"] == ["b_0.jpg", "b_1.jpg", "b_2.jpg"]
     assert harness.validate_selection(first) == 6
     assert harness.count_selected_observations(first) == 6
 
 
 def test_selection_truncation_to_limit():
-    manifest = manifest_two_segments(n0=12, n1=12)
+    manifest = manifest_two_sequences(n0=12, n1=12)
     selected = harness.select_samples(manifest, 9)
     assert [item["observation_count"] for item in selected] == [9, 9]
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.4B: device-schema selection contract (one wrapped sequence per key).
+# ---------------------------------------------------------------------------
+
+def test_selection_holds_one_sequence_per_key():
+    manifest = manifest_two_sequences(n0=4, n1=5)
+    selected = harness.select_samples(manifest, 9)
+    assert len(selected) == 2
+    assert selected[0]["manifest_key"] == "a-key"
+    assert selected[1]["manifest_key"] == "b-key"
+    assert selected[0]["observation_count"] == 4
+    assert selected[1]["observation_count"] == 5
+
+
+def test_selection_uses_lexicographic_key_order():
+    manifest = {
+        "z-key": [[["z_0.jpg", 0]]],
+        "m-key": [[["m_0.jpg", 1]]],
+        "a-key": [[["a_0.jpg", 0]]],
+    }
+    selected = harness.select_samples(manifest, 9)
+    assert [item["manifest_key"] for item in selected] == ["a-key", "m-key"]
+
+
+def test_selection_takes_first_two_keys_not_nested_segments():
+    manifest = {
+        "c-key": [[["c_0.jpg", 0]]],
+        "b-key": [[["b_0.jpg", 1]]],
+        "a-key": [[["a_0.jpg", 0]]],
+    }
+    selected = harness.select_samples(manifest, 9)
+    assert len(selected) == 2
+    assert [item["manifest_key"] for item in selected] == ["a-key", "b-key"]
+    assert [item["sequence_index"] for item in selected] == [0, 1]
+
+
+def test_single_sequence_wrapper_is_unwrapped():
+    manifest = {"b-key": [[["b_0.jpg", 1], ["b_1.jpg", 0]]],
+                "a-key": [[["a_0.jpg", 0], ["a_1.jpg", 1]]]}
+    selected = harness.select_samples(manifest, 9)
+    assert selected[0]["rel_paths"] == ["a_0.jpg", "a_1.jpg"]
+    assert selected[0]["labels"] == [0, 1]
+    assert selected[1]["rel_paths"] == ["b_0.jpg", "b_1.jpg"]
+    assert selected[1]["labels"] == [1, 0]
+
+
+def test_selection_preserves_observation_order():
+    seq_a = [["a_%d.jpg" % i, i] for i in range(6)]
+    seq_b = [["b_%d.jpg" % i, i] for i in range(6)]
+    manifest = {"b-key": [seq_b], "a-key": [seq_a]}
+    selected = harness.select_samples(manifest, 9)
+    assert selected[0]["rel_paths"] == ["a_%d.jpg" % i for i in range(6)]
+    assert selected[0]["labels"] == list(range(6))
+    assert selected[1]["rel_paths"] == ["b_%d.jpg" % i for i in range(6)]
+    assert selected[1]["labels"] == list(range(6))
+
+
+def test_selection_does_not_concatenate_sequences():
+    manifest = manifest_two_sequences(n0=4, n1=5)
+    selected = harness.select_samples(manifest, 9)
+    assert selected[0]["rel_paths"] == ["a_%d.jpg" % i for i in range(4)]
+    assert selected[1]["rel_paths"] == ["b_%d.jpg" % i for i in range(5)]
+    assert all(path.startswith("a_") for path in selected[0]["rel_paths"])
+    assert all(path.startswith("b_") for path in selected[1]["rel_paths"])
+    assert harness.count_selected_observations(selected) == 9
+
+
+def test_selection_metadata_reports_key_and_sequence_index():
+    manifest = manifest_two_sequences(n0=4, n1=5)
+    selected = harness.select_samples(manifest, 3)
+    assert selected[0]["manifest_key"] == "a-key"
+    assert selected[0]["sequence_index"] == 0
+    assert selected[0]["observation_count"] == 3
+    assert selected[1]["manifest_key"] == "b-key"
+    assert selected[1]["sequence_index"] == 1
+    assert selected[1]["observation_count"] == 3
+
+
+def test_malformed_observation_pair_rejected():
+    bad_entries = [
+        [["lonely.jpg"]],
+        [[["a.jpg", 0, "extra"]]],
+        [["not-a-pair"]],
+    ]
+    for bad in bad_entries:
+        with pytest.raises(ValueError):
+            harness.select_samples({"k1": bad, "k2": [[["ok.jpg", 0]]]}, 9)
+
+
+def test_invalid_rel_path_rejected():
+    for bad_rel in ["", "   ", None, 12]:
+        with pytest.raises(ValueError):
+            harness.select_samples(
+                {"k1": [[[bad_rel, 0]]], "k2": [[["ok.jpg", 0]]]}, 9
+            )
+
+
+def test_selection_preserves_labels_exactly():
+    manifest = {"b-key": [[[["b.jpg", 0]]]], "a-key": [[[["a.jpg", 0]]]]}
+    # Nested one level too deep: the "sequence" is not a pair list.
+    with pytest.raises(ValueError):
+        harness.select_samples(manifest, 9)
+    manifest = {"b-key": [[["b.jpg", 7]]], "a-key": [[["a.jpg", -1]]]}
+    selected = harness.select_samples(manifest, 9)
+    assert selected[0]["labels"] == [-1]
+    assert selected[1]["labels"] == [7]
+
+
+def test_each_selected_sequence_gets_independent_controller():
+    manifest = manifest_two_sequences(n0=4, n1=5)
+    selected = harness.select_samples(manifest, 9)
+    built = []
+
+    class StubController(object):
+        def __init__(self, slot_id):
+            self.slot_id = slot_id
+
+    counters = harness.new_comparison_counters()
+    controllers = []
+
+    def factory(slot_id):
+        built.append(slot_id)
+        return StubController(slot_id)
+
+    for sample in selected:
+        controller, failure = harness.create_controller_or_fail(
+            factory,
+            "CONFORMANCE",
+            counters,
+            "dataset",
+            sample["observation_count"],
+            "controller_construction",
+        )
+        assert failure is None
+        controllers.append(controller)
+    assert built == ["CONFORMANCE", "CONFORMANCE"]
+    assert len(controllers) == 2
+    assert controllers[0] is not controllers[1]
+    assert counters["dataset_compared"] == 0
+    assert counters["dataset_failed"] == 0
+
+
+def test_device_schema_shape_many_keys_variable_lengths():
+    manifest = {}
+    for index in range(960):
+        key = "2015-11-20|01|%04d" % index
+        length = 19 + (index % 4)
+        manifest[key] = [
+            [["k%04d_%d.jpg" % (index, i), i % 2] for i in range(length)]
+        ]
+    selected = harness.select_samples(manifest, 9)
+    assert len(selected) == 2
+    assert [item["manifest_key"] for item in selected] == [
+        "2015-11-20|01|0000", "2015-11-20|01|0001",
+    ]
+    assert [item["observation_count"] for item in selected] == [9, 9]
+    assert harness.count_selected_observations(selected) == 18
+    assert harness.validate_selection(selected) == 18
+    assert selected[0]["rel_paths"][0] == "k0000_0.jpg"
+    assert selected[0]["rel_paths"][-1] == "k0000_8.jpg"
+    assert selected[1]["rel_paths"][0] == "k0001_0.jpg"
+    assert selected[1]["rel_paths"][-1] == "k0001_8.jpg"
 
 
 def test_no_observation_result_cannot_pass():
