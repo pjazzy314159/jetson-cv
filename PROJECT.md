@@ -24,12 +24,16 @@ Implemented and verified (committed evidence):
 
 Partially implemented: dashboard, run manifests, statistics artifacts, offline
 runtime foundation (frame source, ROI schema, ROI-to-bbox crop geometry,
-cadence, B2 controller, SmallCNN adapter, CSI camera adapter). Nano
+cadence, B2 controller, SmallCNN adapter, CSI camera adapter, continuous
+acquisition worker + capacity-1 latest-frame mailbox). Nano
 conformance for the adapter PASSED its bounded single-sample
 check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
 matched; see `reports/device_audit/phase44c_preflight.md`). Bounded Nano CSI
 capture smoke test PASSED (Phase 4.5A, 2026-11-25: 30/30 valid frames;
-see `reports/device_audit/phase45a_csi_smoke.md`). Camera-independent
+see `reports/device_audit/phase45a_csi_smoke.md`). Continuous acquisition with
+bounded handoff PASSED on the Nano (Phase 4.7A, 2026-11-26: 301 frames with 0
+overwrites, then 302 frames with 135 overwrites under a slow consumer;
+see `reports/device_audit/phase47a_live_buffer.md`). Camera-independent
 ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
 from the CNR-EXT patch inventory and host-tested only.
 Pending: camera-specific ROI coordinates/annotation (no real polygons exist;
@@ -90,16 +94,17 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 587 tests, consistency audit clean.
+- Full offline gate green: 623 tests, consistency audit clean.
 
 ## Current limitations
 
 - Single dataset family (CNRPark-EXT) for verified metrics; PKLot historical
   occupied-F1 only; PLds blocked.
 - Gated replay is offline. CSI capture adapter: bounded 30-frame smoke test
-  passed (Phase 4.5A). ROI-to-bbox crop geometry: implemented and host-tested
-  (Phase 4.6B). Camera-specific ROI annotation and live B2 integration: not
-  implemented. End-to-end parking monitoring: not verified.
+  passed (Phase 4.5A). Continuous acquisition + capacity-1 frame handoff:
+  Nano-verified (Phase 4.7A). ROI-to-bbox crop geometry: implemented and
+  host-tested (Phase 4.6B). Camera-specific ROI annotation and live B2
+  integration: not implemented. End-to-end parking monitoring: not verified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
 - MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.

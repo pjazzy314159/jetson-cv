@@ -2,7 +2,10 @@
 
 Live system target. Status per component below. Offline parking-occupancy
 replay is evaluated. The CSI camera capture adapter is implemented and
-bounded 30-frame Nano smoke-tested (Phase 4.5A). Camera-independent
+bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous CSI acquisition
+with a bounded (capacity-1) latest-frame handoff is implemented and verified
+on the Nano (Phase 4.7A: 301 frames / 0 overwrites with a fast consumer, 302
+frames / 135 overwritten with a 60 ms consumer delay). Camera-independent
 ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`).
 Continuous live runtime integration is not yet implemented. Real ROI
 annotation/configuration is not implemented, and the crop geometry is not
@@ -12,7 +15,7 @@ verified. Do not confuse replay metrics with live performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
-| 1 | Camera / video input | Partially implemented (CSI adapter + bounded smoke test) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A, `src/jetson_cv/runtime/`); bounded 30-frame Nano capture smoke test PASSED; continuous streaming integration pending; CSI streamer `app.py` still opens the camera at import and is not used by the runtime |
+| 1 | Camera / video input | Partially implemented (CSI adapter + bounded handoff) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A); `AcquisitionWorker` + capacity-1 `LatestFrameMailbox` provide continuous acquisition with measured overwrite telemetry (Phase 4.7A, Nano-verified). Continuous *integration* (crop→B2 loop) still pending; CSI streamer `app.py` remains unused by the runtime |
 | 2 | Parking-space ROI configuration | Partially implemented (schema + crop geometry + annotation tool) | Versioned normalized-coordinate schema v1 + validator (polygon geometry, self-intersection, duplicate IDs), Phase 4.6B `cropping.py` (ROI→bbox→max-side-150 BGR crop), and Phase 4.6C local annotation tool (`tools/roi_annotator/`, reference image only); no real ROI polygons supplied, no calibrated deployment camera, no masking/rectification |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |

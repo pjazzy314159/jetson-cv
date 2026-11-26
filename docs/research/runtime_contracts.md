@@ -49,6 +49,8 @@ system:
 | `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (32 host fake-capture tests; bounded 30-frame Nano capture PASS in Phase 4.5A at implementation commit `0686f9d`; Phase 4.5A.1 exception-path changes host-tested only, not rerun on Nano) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
+| `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
+| `src/jetson_cv/runtime/live.py` | `AcquisitionWorker`: continuous acquisition into the mailbox, with telemetry | Implemented (host tests + bounded Nano run, Phase 4.7A) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
 | `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
@@ -275,6 +277,54 @@ extraction code is unavailable and the original interpolation kernel is
 **NOT VERIFIED**; `INTER_LINEAR` is an explicit choice, not proven parity. No
 real camera ROI configuration exists yet, and no accuracy on the deployment
 viewpoint is established.
+
+## 4c. Continuous acquisition with bounded handoff (Phase 4.7A)
+
+Two small modules add the acquisition layer without touching the CSI adapter:
+
+```text
+CsiCameraFrameSource -> AcquisitionWorker (one producer thread)
+                     -> LatestFrameMailbox (capacity exactly 1)
+                     -> consumer / runtime loop
+```
+
+**`mailbox.LatestFrameMailbox`** — thread-safe single-slot handoff. Publishing
+while a frame is pending replaces it and increments `overwritten`; `consume`
+waits on a condition variable (no busy-spin) and returns each frame at most
+once; `close()` wakes waiters, a pending frame drains once and then `None` is
+returned. The original `Frame` object is stored unchanged, so source-assigned
+`index`/`capture_timestamp`/`source_timestamp` are preserved and nothing is
+invented. Capacity is not configurable. The producer must not mutate an image
+after publishing; a consumer that retains or modifies a frame must copy it.
+
+**`live.AcquisitionWorker`** — opens the source once, in the caller's thread
+(so open failures are reported synchronously), then runs a single producer
+thread that publishes every decoded frame. A `FrameReadError` ends the loop,
+is recorded, and the source is closed in that same thread — never concurrently
+from another thread — with no silent reconnect and no retry. A read aborted by
+the worker's own shutdown is not counted as a camera fault. `request_stop()`
+signals without waiting; `stop(timeout)` joins and reports honestly
+(`stop_timed_out=True`, `running=True`) if a blocking read prevents exit. A
+worker is single-use: restart raises `WorkerStateError`; create a new worker and
+source instead.
+
+**Telemetry** (`snapshot()`) keeps counters distinct: `frames_read`,
+`frames_published`, `frames_overwritten`, `frames_consumed`, `buffer_depth`,
+`buffer_max_depth`, `read_failures`, `running`, `stop_timed_out`,
+`last_frame_index`, `last_capture_timestamp`, `elapsed_seconds`, plus
+capture-interval mean/min/max/count computed from the source's monotonic
+timestamps. No FPS is derived from the nominal GStreamer configuration.
+
+**Bounded smoke test**: `tools/csi_live_smoke.py` (Nano only) acquires a
+bounded number of frames (default 300), consumes them through the mailbox with
+an optional consumer delay, prints one JSON object, and exits non-zero on
+open/read/lifecycle failure. It writes no images and runs no inference.
+
+Nano evidence (2026-11-26, revision `95839a0`): 301 frames / 0 overwrites with
+a fast consumer, and 302 frames / 167 consumed / 135 overwritten with a 60 ms
+consumer delay; accounting held (`consumed + overwritten = acquired`), buffer
+max depth stayed 1, no read failures, clean shutdown.
+See `reports/device_audit/phase47a_live_buffer.md`.
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

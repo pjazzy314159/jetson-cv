@@ -268,7 +268,7 @@ interaction is still not automated** — use the manual checklist below.
 
 ## Manual smoke-test checklist (browser)
 
-Automated coverage: all backend routes (Flask test client, 47 tests) and the
+Automated coverage: all backend routes (Flask test client, 51 tests) and the
 request-guard logic itself (Node, `tests/js/test_request_guard.js`). **Browser
 canvas interaction is not automated** — no browser-automation package is
 installed. Verify by hand:

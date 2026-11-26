@@ -61,8 +61,17 @@ Single canonical plan. Historical thesis plans are superseded (see
   smoke test passed (IMX219, valid BGR frames, exact indices, monotonic
   timestamps, clean close). Evidence in `reports/device_audit/`. Capture
   smoke only.
-- [ ] Live runtime frame acquisition + stable buffering (Phase 4.5A adapter
-  exists; continuous streaming integration still pending).
+- [ ] Live runtime frame acquisition + stable buffering — acquisition and
+  bounded (capacity-1) handoff implemented and Nano-verified in Phase 4.7A
+  (`AcquisitionWorker` + `LatestFrameMailbox`); the crop→B2 consumer loop is
+  still pending.
+- [x] Phase 4.7A continuous CSI runtime + bounded frame handoff
+  (`runtime/mailbox.py`, `runtime/live.py`, `tools/csi_live_smoke.py`):
+  single-slot thread-safe handoff with overwrite accounting, single-use
+  producer worker with honest stop-timeout reporting, structured telemetry
+  from measured timestamps. 36 host tests; Nano runs 301 frames/0 overwrites
+  and 302 frames/135 overwrites (slot capacity 1), clean shutdown. Acquisition
+  only — no ROI, no B2/SmallCNN inference.
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).

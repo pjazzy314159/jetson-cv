@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.7A continuous CSI runtime + bounded frame handoff
+
+- feat: `src/jetson_cv/runtime/mailbox.py` — `LatestFrameMailbox`, a
+  thread-safe capacity-1 handoff: publishing over a pending frame replaces and
+  counts it, each frame is delivered at most once, `close()` wakes waiters and
+  drains once. Indexes/timestamps preserved; capacity fixed at 1.
+- feat: `src/jetson_cv/runtime/live.py` — `AcquisitionWorker` opening the
+  source once, one producer thread publishing into the mailbox, deterministic
+  close in the reading thread, `request_stop()`/`stop(timeout)` with honest
+  `stop_timed_out`, single-use lifecycle, and telemetry that derives interval
+  statistics from monotonic capture timestamps (no invented FPS).
+- feat: `tools/csi_live_smoke.py` — bounded Nano smoke test (default 300
+  frames, optional slow consumer), JSON telemetry, non-zero exit on
+  open/read/lifecycle failure, no image writes, no inference.
+- test: 36 host cases (mailbox 13, worker/CLI 23) with fake sources; no CSI
+  hardware, OpenCV or Jetson.
+- device: revision `95839a0` provisioned to an isolated Nano directory; fast
+  consumer 301 frames / 0 overwrites, slow consumer (60 ms) 302 frames / 167
+  consumed / 135 overwritten, buffer max depth 1, 0 read failures, clean
+  stop. Evidence: `reports/device_audit/phase47a_live_buffer*.md/json`.
+- docs: annotator README test count corrected to 51; runtime contracts and
+  architecture describe the new layer.
+
 ## 2026-11-26 — Phase 4.6C.2 annotator UI state consistency
 
 - fix: deleting a slot now re-validates the new configuration, so the status
