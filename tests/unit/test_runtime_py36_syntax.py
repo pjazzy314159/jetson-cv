@@ -21,6 +21,7 @@ def test_runtime_package_has_modules_to_check():
         "frame_source.py",
         "adapters.py",
         "roi.py",
+        "cropping.py",
         "cadence.py",
         "b2.py",
         "smallcnn.py",

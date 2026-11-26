@@ -6,6 +6,7 @@ It contains only:
 - ``frame_source``: BGR frame contract, frame-source lifecycle/EOF/error rules.
 - ``adapters``: deterministic in-memory and OpenCV video-file sources.
 - ``roi``: versioned normalized-coordinate ROI schema and validator.
+- ``cropping``: ROI polygon -> axis-aligned bbox -> max-side-150 BGR crop.
 - ``cadence``: explicit per-slot observation-cadence configuration and sampler.
 
 Nothing here opens a camera, loads a model, runs inference, or makes a B2
