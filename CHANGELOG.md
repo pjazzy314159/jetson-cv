@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.6C ROI annotation tool (no camera)
+
+- feat: `tools/roi_annotator/` — localhost-only Flask app over one reference
+  image: draw/select/edit/rename/delete polygons, fit/zoom/pan canvas with
+  correct image-space mapping, overlay of polygons/labels/vertices, and the
+  selected slot's axis-aligned bbox and crop preview returned by
+  `cropping.roi_to_classifier_crop()` (no second crop implementation, no
+  inference). Validation is the shared ROI schema v1; import/export are strict
+  schema JSON with reference-frame mismatch refused and no filesystem paths
+  accepted over HTTP.
+- test: `tests/integration/test_roi_annotator.py` — 35 backend tests via the
+  Flask test client (frame loading/rejection, read-only source, schema
+  acceptance and every rejection path, crop-preview parity with the real crop
+  utility, channel order, bbox, import/export round-trip, malformed JSON,
+  unknown slot, 404 JSON). Synthetic frames only.
+- docs: tool README (launch, workflow, coordinate rules, API, manual smoke
+  checklist) and architecture/roadmap status notes.
+- Not established: camera calibration, production ROI polygons, live CSI/B2
+  integration, deployment-view accuracy. Browser canvas interaction is not
+  automated.
+
 ## 2026-11-26 — Phase 4.6B.1 crop API contracts and doc consistency
 
 - fix: `resize_max_side()` no-resize path now always returns an independent

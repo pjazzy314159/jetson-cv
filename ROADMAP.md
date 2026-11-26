@@ -64,7 +64,13 @@ Single canonical plan. Historical thesis plans are superseded (see
 - [ ] Live runtime frame acquisition + stable buffering (Phase 4.5A adapter
   exists; continuous streaming integration still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
-  (schema and validator already implemented).
+  (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
+  exist; the camera is not mounted, so no real polygons are produced).
+- [x] Phase 4.6C ROI annotation tool (`tools/roi_annotator/`): localhost Flask
+  UI over one reference image — draw/edit/rename/delete polygons, overlay +
+  backend bbox, crop preview via `cropping.py`, strict schema v1
+  import/export. 35 backend tests; browser canvas not automated. No real
+  coordinates, no camera, no accuracy claim.
 - [x] Phase 4.6B ROI-to-crop geometry (`src/jetson_cv/runtime/cropping.py`):
   normalized polygon → axis-aligned bbox (half-open, round-half-up) →
   aspect-preserving max-side-150 BGR crop → unchanged 128×128 SmallCNN
