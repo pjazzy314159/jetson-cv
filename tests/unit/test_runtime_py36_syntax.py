@@ -22,6 +22,8 @@ def test_runtime_package_has_modules_to_check():
         "adapters.py",
         "roi.py",
         "cropping.py",
+        "mailbox.py",
+        "live.py",
         "cadence.py",
         "b2.py",
         "smallcnn.py",
