@@ -55,6 +55,7 @@ here. ``cv2`` and ``torch`` are imported lazily (never at module import).
 """
 
 import math
+import numbers
 
 import numpy as np
 
@@ -214,19 +215,60 @@ def check_reference_frame(frame, roi_config):
     return actual
 
 
+def _as_pixel_index(value, name):
+    """Return ``value`` as a built-in ``int`` pixel coordinate, or raise.
+
+    Accepts plain integers and :class:`numbers.Integral` scalars (e.g. NumPy
+    integer types), converted to ``int`` so NumPy slicing cannot see an exotic
+    index type. Booleans, floats (including NaN/inf), strings, and arbitrary
+    objects are rejected here rather than leaking a NumPy ``TypeError``.
+    """
+    if isinstance(value, bool):
+        raise CropGeometryError(
+            "%s must be an integer pixel coordinate, got bool %r"
+            % (name, value)
+        )
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    raise CropGeometryError(
+        "%s must be an integer pixel coordinate, got %r"
+        % (name, value)
+    )
+
+
 def crop_bounds(frame, bounds):
     """Return the BGR crop for validated ``bounds`` as an independent copy.
+
+    ``bounds`` must be exactly four integer pixel coordinates
+    ``(x0, y0, x1, y1)`` describing the half-open rectangle
+    ``[x0, x1) x [y0, y1)``. Integral values (including NumPy integers) are
+    accepted and converted to ``int``; booleans, floats, strings, wrong-length
+    sequences, and non-iterables raise :class:`CropGeometryError`. Negative,
+    empty, reversed, or out-of-frame rectangles are rejected the same way.
 
     The source frame is never mutated and never returned as a view, so callers
     cannot corrupt later frames by writing into a crop.
     """
     source = _require_frame(frame)
-    try:
-        x0, y0, x1, y1 = bounds
-    except (TypeError, ValueError):
+    if isinstance(bounds, (str, bytes)):
         raise CropGeometryError(
             "bounds must be (x0, y0, x1, y1), got %r" % (bounds,)
         )
+    try:
+        values = list(bounds)
+    except TypeError:
+        raise CropGeometryError(
+            "bounds must be (x0, y0, x1, y1), got %r" % (bounds,)
+        )
+    if len(values) != 4:
+        raise CropGeometryError(
+            "bounds must be (x0, y0, x1, y1), got %d value(s): %r"
+            % (len(values), values)
+        )
+    x0, y0, x1, y1 = [
+        _as_pixel_index(value, name)
+        for value, name in zip(values, ("x0", "y0", "x1", "y1"))
+    ]
     height, width = source.shape[0], source.shape[1]
     if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
         raise CropGeometryError(
@@ -253,7 +295,9 @@ def resize_max_side(image, max_side=MAX_CROP_SIDE):
     height, width = int(source.shape[0]), int(source.shape[1])
     longer = max(height, width)
     if longer == max_side:
-        return np.ascontiguousarray(source)
+        # No resampling, but the documented independent-copy contract still
+        # holds: ``np.array(..., copy=True)`` always allocates.
+        return np.array(source, copy=True, order="C")
     scale = float(max_side) / float(longer)
     new_width = int(math.floor(width * scale + 0.5))
     new_height = int(math.floor(height * scale + 0.5))

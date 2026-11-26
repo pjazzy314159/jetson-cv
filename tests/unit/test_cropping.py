@@ -246,6 +246,42 @@ def test_already_150_long_side_is_not_resampled():
     assert np.array_equal(resized, np.ascontiguousarray(crop))
 
 
+def test_no_resize_path_returns_independent_contiguous_copy():
+    # Regression: np.ascontiguousarray() returned the same buffer for an
+    # already-contiguous input, violating the independent-copy contract.
+    source = np.zeros((40, 150, 3), dtype=np.uint8)
+    source[:, :, 0] = 7
+    source[:, :, 1] = 9
+    source[:, :, 2] = 11
+    out = resize_max_side(source)
+    assert out.shape == source.shape
+    assert np.array_equal(out, source)
+    assert out.dtype == source.dtype == np.uint8
+    assert out.flags["C_CONTIGUOUS"]
+    assert not np.shares_memory(out, source)
+
+
+def test_mutating_no_resize_output_does_not_touch_source():
+    source = patterned_frame(height=150, width=150)
+    before = source.copy()
+    out = resize_max_side(source)
+    out[:] = 0
+    assert np.array_equal(source, before)
+    assert int(out.sum()) == 0
+
+
+def test_roi_chain_output_is_independent_of_frame():
+    cfg = config_for([[0.0, 0.0], [150.0 / 1280, 0.0],
+                      [150.0 / 1280, 150.0 / 720], [0.0, 150.0 / 720]])
+    source = patterned_frame()
+    before = source.copy()
+    out = roi_to_classifier_crop(source, cfg.slot("A1"), cfg)
+    assert out.flags["C_CONTIGUOUS"]
+    assert not np.shares_memory(out, source)
+    out[:] = 0
+    assert np.array_equal(source, before)
+
+
 def test_resize_never_produces_zero_dimension():
     tiny = np.zeros((1, 400, 3), dtype=np.uint8)
     out = resize_max_side(tiny)
@@ -276,6 +312,56 @@ def test_bounds_must_be_four_values():
         crop_bounds(frame(), (0, 0, 10))
     with pytest.raises(CropGeometryError):
         crop_bounds(frame(), (0, 0, FRAME_W + 1, 10))
+
+
+@pytest.mark.parametrize("bad", [
+    (1.0, 0, 5, 5),          # float x0
+    (0, 0, 5, 5.5),          # float y1
+    (True, 0, 5, 5),         # bool x0
+    (0, 0, False, 5),        # bool x1
+    ("0", 0, 5, 5),          # string
+    (float("nan"), 0, 5, 5),
+    (float("inf"), 0, 5, 5),
+    (None, 0, 5, 5),
+    (0, 0, 5),               # too short
+    (0, 0, 5, 5, 6),         # too long
+    "abcd",                  # not a sequence of numbers
+    None,                    # not iterable
+    42,                      # not iterable
+])
+def test_invalid_bounds_types_raise_crop_geometry_error(bad):
+    with pytest.raises(CropGeometryError):
+        crop_bounds(frame(), bad)
+
+
+def test_numpy_integer_bounds_are_accepted():
+    source = patterned_frame()
+    bounds = (np.int64(10), np.int32(20), np.int64(60), np.int32(80))
+    crop = crop_bounds(source, bounds)
+    assert crop.shape == (60, 50, 3)
+    assert np.array_equal(crop, source[20:80, 10:60])
+    assert isinstance(crop, np.ndarray)
+
+
+@pytest.mark.parametrize("bad", [
+    (-1, 0, 5, 5),
+    (0, -5, 5, 5),
+    (5, 0, 5, 5),            # empty width
+    (0, 5, 5, 5),            # empty height
+    (10, 0, 5, 5),           # reversed width
+    (0, 10, 5, 5),           # reversed height
+    (0, 0, FRAME_W + 1, 5),  # beyond right edge
+    (0, 0, 5, FRAME_H + 1),  # beyond bottom edge
+])
+def test_out_of_frame_or_degenerate_bounds_are_rejected(bad):
+    with pytest.raises(CropGeometryError):
+        crop_bounds(frame(), bad)
+
+
+def test_full_frame_bounds_are_valid():
+    source = frame()
+    crop = crop_bounds(source, (0, 0, FRAME_W, FRAME_H))
+    assert crop.shape == (FRAME_H, FRAME_W, 3)
 
 
 def test_roi_slot_and_raw_polygon_agree():
