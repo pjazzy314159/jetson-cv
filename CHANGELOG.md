@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.6C.1 ROI annotator hardening
+
+- fix: loopback-only binding is enforced. `run.py` no longer offers `--host`;
+  the server always binds `127.0.0.1` (``annotator.LOOPBACK_HOST``), so the
+  local utility cannot be exposed to a LAN. `--port` stays configurable; debug
+  mode and the reloader remain off.
+- fix: stale asynchronous responses can no longer overwrite current UI state.
+  A dependency-free request-generation guard (`static/request_guard.js`) pairs
+  a monotonic token with an exact payload snapshot (configuration, plus
+  `slot_id` for crops). Obsolete successes and obsolete errors are discarded;
+  selection, finishing a polygon, starting a vertex drag, rename, delete,
+  import, and camera-ID edits invalidate in-flight crop requests immediately,
+  and geometry changes clear the old crop/bbox at once.
+- fix: vertex dragging and panning are tracked on `window` instead of the
+  canvas, so they keep working when the pointer leaves the canvas; the
+  image-space coordinate transform is unchanged.
+- fix: export object URLs are revoked after a delay instead of synchronously
+  (synchronous revocation can cancel the download in Chromium), and file-read
+  failures during import are reported instead of silently ignored.
+- test: +12 pytest cases (annotator 35 → 47) covering CLI host rejection,
+  loopback binding/debug flags, guard-before-annotator script order, window
+  level pointer tracking, guard usage, deferred revocation; plus a 10-case
+  Node suite for the stale-response guard (auto-run by pytest when node exists).
+- No change to the ROI schema, crop geometry, `roi.py`, or `cropping.py`; no
+  camera, inference, or production ROI data.
+
 ## 2026-11-26 — Phase 4.6C ROI annotation tool (no camera)
 
 - feat: `tools/roi_annotator/` — localhost-only Flask app over one reference
