@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.6C.2 annotator UI state consistency
+
+- fix: deleting a slot now re-validates the new configuration, so the status
+  and slot count always match the screen. Deleting the **last** slot reports
+  the configuration as invalid (schema v1 requires at least one slot) instead
+  of leaving a stale `valid` status.
+- fix: starting a vertex drag cancels any pending debounced crop and
+  `runCropPreview()` refuses to issue a request while `state.drag` is active,
+  so intermediate geometry is never previewed; release schedules exactly one
+  crop for the final polygon. Panning still leaves a valid crop untouched.
+- fix: `drawDraft()` threw on a freshly started (zero-vertex) draft, breaking
+  the first render after "New polygon"; it now returns early. Found by the new
+  Node UI harness.
+- test: added `tests/js/test_annotator_ui.js` (8 cases) plus a dependency-free
+  DOM/clock shim that runs the real `annotator.js` — covering deletion
+  re-validation, final-slot invalidity, debounce cancellation on drag start,
+  no crop while dragging, single crop on release with final coordinates,
+  pan-preserves-crop, and stale-crop clearing. pytest now also runs that suite
+  (+4 structural/CLI wrapper tests): annotator 47 → 51.
+- docs: annotator README documents the drag/debounce lifecycle, deletion
+  re-validation, and a seven-step manual checklist for these scenarios.
+
 ## 2026-11-26 — Phase 4.6C.1 ROI annotator hardening
 
 - fix: loopback-only binding is enforced. `run.py` no longer offers `--host`;
