@@ -2,11 +2,13 @@
 
 Live system target. Status per component below. Offline parking-occupancy
 replay is evaluated. The CSI camera capture adapter is implemented and
-bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous live runtime
-integration is not yet implemented. ROI annotation/crop extraction is not
-implemented. B2 live inference is not implemented. End-to-end parking
-monitoring is not verified. Do not confuse replay metrics with live
-performance.
+bounded 30-frame Nano smoke-tested (Phase 4.5A). Camera-independent
+ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`).
+Continuous live runtime integration is not yet implemented. Real ROI
+annotation/configuration is not implemented, and the crop geometry is not
+integrated into continuous live CSI acquisition or B2 inference. B2 live
+inference is not implemented. End-to-end parking monitoring is not
+verified. Do not confuse replay metrics with live performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|

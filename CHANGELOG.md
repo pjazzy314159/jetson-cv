@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.6B.1 crop API contracts and doc consistency
+
+- fix: `resize_max_side()` no-resize path now always returns an independent
+  C-contiguous copy (`np.array(source, copy=True, order="C")`); previously
+  `np.ascontiguousarray()` could return the caller's buffer, violating the
+  documented copy contract. Still no resampling and no OpenCV call.
+- fix: `crop_bounds()` validates exactly four integer pixel coordinates,
+  accepting `numbers.Integral` (NumPy integers) and rejecting booleans,
+  floats (incl. NaN/inf), strings, wrong-length, and non-iterable bounds with
+  `CropGeometryError` instead of leaking a NumPy `TypeError`. Pixel geometry
+  and normalized rounding policy unchanged.
+- test: 26 new regression tests (`cropping` 39 → 65), covering copy
+  independence, no-mutation, NumPy integer bounds, and malformed-bound
+  rejection.
+- docs: architecture/contracts/PROJECT now distinguish implemented
+  camera-independent crop geometry from absent ROI annotation and unintegrated
+  live CSI/B2; quality report header identifies the unmerged feature branch.
+
 ## 2026-11-26 — Phase 4.6B ROI-to-crop geometry (no camera)
 
 - feat: `src/jetson_cv/runtime/cropping.py` — camera-independent

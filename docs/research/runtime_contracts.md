@@ -2,9 +2,10 @@
 
 Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
 SmallCNN adapter, Phase 4.3.1 hardened conformance harness, Phase 4.4C
-bounded Nano conformance (PASS, single execution), and Phase 4.5A CSI frame
-source with bounded Nano capture smoke test (PASS, single execution)
-implemented and tested**.
+bounded Nano conformance (PASS, single execution), Phase 4.5A CSI frame
+source with bounded Nano capture smoke test (PASS, single execution), and
+Phase 4.6B camera-independent ROI-to-crop geometry implemented and
+tested**.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
 Nano offline conformance **PASSED its bounded check 2026-11-25** (exact
 revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
@@ -13,8 +14,8 @@ revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
 **PASSED 2026-11-25** (exact revision 0686f9d provisioned to an isolated
 device directory; camera opened, 30/30 valid frames, dimensions, indices,
 timestamps, clean shutdown verified; evidence in `reports/device_audit/`).
-Broader on-device validation (continuous streaming, ROI extraction, B2 live
-inference, FPS, power, deployment readiness) remains future work.
+Broader on-device validation (continuous streaming, real ROI configuration,
+B2 live inference, FPS, power, deployment readiness) remains future work.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -22,7 +23,10 @@ system:
 - CSI/GStreamer camera adapter exists (`CsiCameraFrameSource`, Phase 4.5A);
   no continuous streaming, ROI, or live inference exists.
 - No real ROI polygons have been supplied or derived.
-- No crop extraction from full frames exists.
+- A camera-independent ROI-to-bbox crop **geometry utility** exists
+  (`cropping.py`, Phase 4.6B) — it is not a configured deployment pipeline:
+  there is no real ROI configuration and no integration with a live frame
+  source.
 - No live B2 integration exists; the B2 per-slot scheduler is an offline-tested
   component. The SmallCNN adapter is offline-tested with injected fakes on
   Windows; bounded Nano weight/decision conformance PASSED in Phase 4.4C

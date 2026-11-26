@@ -1,4 +1,4 @@
-# Quality report — 2026-11-25 (main; feature work merged per phase)
+# Quality report — 2026-11-26 (research/phase46b-roi-bbox-crop; not merged)
 
 ## Command
 
@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 510 passed**, 0 failed, 0 errors. Unit: 454 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, cropping 39, csi_frame_source 32, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 510. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 536 passed**, 0 failed, 0 errors. Unit: 480 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, cropping 65, csi_frame_source 32, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 536. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area

@@ -23,13 +23,18 @@ Implemented and verified (committed evidence):
 - Component latency evidence (trigger 0.074 ms p50, classifier 5.57 ms p50).
 
 Partially implemented: dashboard, run manifests, statistics artifacts, offline
-runtime foundation (frame source, ROI, cadence, B2 controller, SmallCNN
-adapter, CSI camera adapter). Nano conformance for the adapter PASSED its bounded single-sample
+runtime foundation (frame source, ROI schema, ROI-to-bbox crop geometry,
+cadence, B2 controller, SmallCNN adapter, CSI camera adapter). Nano
+conformance for the adapter PASSED its bounded single-sample
 check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
 matched; see `reports/device_audit/phase44c_preflight.md`). Bounded Nano CSI
 capture smoke test PASSED (Phase 4.5A, 2026-11-25: 30/30 valid frames;
-see `reports/device_audit/phase45a_csi_smoke.md`). This does not constitute
-integrated live parking monitoring.
+see `reports/device_audit/phase45a_csi_smoke.md`). Camera-independent
+ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
+from the CNR-EXT patch inventory and host-tested only.
+Pending: camera-specific ROI coordinates/annotation (no real polygons exist;
+the camera is not mounted for deployment), and live CSI → crop → B2
+integration. This does not constitute integrated live parking monitoring.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
@@ -85,14 +90,15 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 510 tests, consistency audit clean.
+- Full offline gate green: 536 tests, consistency audit clean.
 
 ## Current limitations
 
 - Single dataset family (CNRPark-EXT) for verified metrics; PKLot historical
   occupied-F1 only; PLds blocked.
 - Gated replay is offline. CSI capture adapter: bounded 30-frame smoke test
-  passed (Phase 4.5A). ROI extraction and B2 live integration: not
+  passed (Phase 4.5A). ROI-to-bbox crop geometry: implemented and host-tested
+  (Phase 4.6B). Camera-specific ROI annotation and live B2 integration: not
   implemented. End-to-end parking monitoring: not verified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
