@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-26 — Phase 4.6B ROI-to-crop geometry (no camera)
+
+- feat: `src/jetson_cv/runtime/cropping.py` — camera-independent
+  ROI→classifier-crop geometry implementing the Phase 4.6A.1 reconstruction:
+  `normalized_polygon_to_pixel_bounds` (axis-aligned bbox, half-open,
+  round-half-up), `crop_slot`/`crop_bounds` (independent contiguous BGR copy,
+  source never mutated), `resize_max_side` (aspect preserved, longer side
+  exactly 150 px, `INTER_LINEAR`, no resample when already 150), and
+  `roi_to_classifier_crop` chaining them. Rejects reference-frame mismatch,
+  degenerate/out-of-range boxes, and invalid frames; edge-touching ROIs are
+  valid, nothing is silently clipped.
+- test: `tests/unit/test_cropping.py` — 39 host-side tests (square/wide/tall
+  geometry, determinism, no one-pixel expansion, edge touching, rejection
+  paths, no source mutation, contiguity/channel order, no-op resize, and the
+  full chain into unchanged `smallcnn.preprocess_crop` → `(1, 3, 128, 128)`
+  float32). Synthetic fixtures only.
+- docs: contracts/architecture/roadmap note the crop geometry, the unchanged
+  128×128 preprocessing, the unverified interpolation kernel, and the absent
+  real ROI configuration.
+- No camera, no ROI coordinates, no masking/rectification, no live
+  integration, no accuracy or deployment claim.
+
 ## 2026-11-25 — Phase 4.5A CSI frame source + bounded capture PASS
 
 - feat: `src/jetson_cv/runtime/csi.py` — `CsiCameraFrameSource` implementing

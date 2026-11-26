@@ -65,6 +65,11 @@ Single canonical plan. Historical thesis plans are superseded (see
   exists; continuous streaming integration still pending).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema and validator already implemented).
+- [x] Phase 4.6B ROI-to-crop geometry (`src/jetson_cv/runtime/cropping.py`):
+  normalized polygon → axis-aligned bbox (half-open, round-half-up) →
+  aspect-preserving max-side-150 BGR crop → unchanged 128×128 SmallCNN
+  preprocessing; 39 host-side geometry tests. No real ROI coordinates, no
+  camera, no accuracy claim (deployment view unverified).
 - [ ] B2 live inference integration (first working live baseline).
 - [ ] Per-slot state manager + periodic audit + structured event output.
 - [ ] Performance/resource telemetry (telemetered, not estimated).

@@ -44,6 +44,7 @@ system:
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (camera-free; CSI lives in `csi.py`) |
 | `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (32 host fake-capture tests; bounded 30-frame Nano capture PASS in Phase 4.5A at implementation commit `0686f9d`; Phase 4.5A.1 exception-path changes host-tested only, not rerun on Nano) |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
+| `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
 | `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
@@ -232,6 +233,44 @@ CNRPark-EXT experiment.
 Frame-stride decisions ignore capture timestamps entirely (including backwards
 jumps); this avoids wall-clock dependencies in replay. The default in-memory
 clock is monotonic, and `time_interval` cadence rejects backwards timestamps.
+
+## 4b. ROI-to-crop geometry (Phase 4.6B)
+
+Implemented in `src/jetson_cv/runtime/cropping.py`. It converts a validated
+normalized ROI polygon into a classifier-ready BGR crop using the geometry
+reconstructed in Phase 4.6A.1 from the CNR-EXT patch inventory:
+
+1. `normalized_polygon_to_pixel_bounds` — axis-aligned bounding box of the
+   polygon, mapped with round-half-up (`floor(v * dim + 0.5)`) on both edges
+   so decimal-normalized values are not expanded by a pixel and `1.0` maps to
+   the frame size as the **exclusive** end. The rectangle is half-open:
+   `[x0, x1) x [y0, y1)`.
+2. `crop_slot` / `crop_bounds` — extract that rectangle as an independent
+   contiguous BGR `uint8` copy; the source frame is never mutated and no view
+   escapes.
+3. `resize_max_side` — aspect-preserving resize so the **longer side is
+   exactly 150 px**, shorter side rounded (min 1 px), no square forcing, no
+   mask, no rotation, no rectification. An already-150-long crop is returned
+   without resampling.
+4. `roi_to_classifier_crop` — steps 1–3 chained for one slot.
+
+The existing `smallcnn.preprocess_crop` is **unchanged** and stays responsible
+for BGR→RGB, 128×128 resize, `/255`, and NCHW; the chain is
+`BGR frame → bbox crop → max-side-150 → preprocess_crop → (1, 3, 128, 128)`.
+
+Error policy: a frame whose size differs from the ROI `reference_frame` is
+rejected (normalized coordinates would otherwise be silently reinterpreted);
+degenerate rectangles, out-of-range polygons, invalid frames, and rectangles
+outside the image are rejected. Polygons **touching** the frame edge are valid
+and map exactly to the edge — nothing is clipped silently.
+
+Evidence and its limits: the rule matches all 18,982 evaluated CNR-EXT patch
+dimensions exactly and nine full-frame comparisons within 0.51 px, with no
+margin (0.8×–1.2× box-scale sweep peaks at 1.0×). The original authors'
+extraction code is unavailable and the original interpolation kernel is
+**NOT VERIFIED**; `INTER_LINEAR` is an explicit choice, not proven parity. No
+real camera ROI configuration exists yet, and no accuracy on the deployment
+viewpoint is established.
 
 ## 5. B2 per-slot controller (Phase 4.2)
 
