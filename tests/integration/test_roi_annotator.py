@@ -532,3 +532,43 @@ def test_request_guard_node_suite_passes():
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "request-guard tests passed" in completed.stdout
+
+
+def test_annotator_ui_node_suite_passes():
+    """Runs the real annotator.js against the DOM shim (no browser needed)."""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js not available for the annotator UI suite")
+    script = os.path.join(REPO_ROOT, "tests", "js", "test_annotator_ui.js")
+    completed = subprocess.run(
+        [node, script], capture_output=True, text=True
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "annotator UI tests passed" in completed.stdout
+
+
+def test_draft_rendering_handles_zero_vertices():
+    # Regression: drawDraft() dereferenced poly[0] on a fresh, empty draft and
+    # threw as soon as "New polygon" was pressed.
+    source = read_tool_file("static", "annotator.js")
+    assert "if (!poly || !poly.length) { return; }" in source
+
+
+def test_delete_schedules_validation():
+    source = read_tool_file("static", "annotator.js")
+    start = source.index("function deleteSelected()")
+    end = source.index("function renameSelected()")
+    body = source[start:end]
+    assert "scheduleValidate()" in body
+
+
+def test_crop_requests_are_blocked_during_drag():
+    source = read_tool_file("static", "annotator.js")
+    start = source.index("function runCropPreview()")
+    end = source.index("function showValidity")
+    body = source[start:end]
+    assert "if (state.drag)" in body
+    assert "cancelScheduledCrop()" in body

@@ -225,6 +225,9 @@
 
   function drawDraft() {
     var poly = state.draft;
+    // A freshly started draft has no vertices yet: drawing it would dereference
+    // poly[0] and throw before the first click is placed.
+    if (!poly || !poly.length) { return; }
     ctx.save();
     ctx.beginPath();
     var p0 = toScreen(poly[0][0], poly[0][1]);
@@ -320,8 +323,12 @@
     if (!window.confirm("Delete slot " + slot.slot_id + "?")) { return; }
     state.slots = state.slots.filter(function (s) { return s.slot_id !== slot.slot_id; });
     state.selectedId = null;
+    // Cancels any pending crop request and clears the stale crop/bbox.
     invalidateCrop();
     renderAll();
+    // The configuration changed: re-validate so the status/slot count reflect
+    // it (deleting the last slot makes the config invalid, not "valid").
+    scheduleValidate();
   }
 
   function renameSelected() {
@@ -475,9 +482,11 @@
   }
 
   /* Stale every in-flight crop request AND drop the visible preview
-   * immediately, so a crop for old geometry/selection is never shown. */
+   * immediately, so a crop for old geometry/selection is never shown.
+   * Also cancels a debounced crop that has not fired yet. */
   function invalidateCrop() {
     invalidateCropRequests();
+    cancelScheduledCrop();
     state.preview = null;
     state.previewError = null;
     renderAll();
@@ -489,14 +498,24 @@
     state.cropGuard.invalidate();
   }
 
+  function cancelScheduledCrop() {
+    if (cropTimer) {
+      clearTimeout(cropTimer);
+      cropTimer = null;
+    }
+  }
+
   function scheduleValidate() {
     if (validateTimer) { clearTimeout(validateTimer); }
     validateTimer = setTimeout(runValidate, 220);
   }
 
   function scheduleCrop() {
-    if (cropTimer) { clearTimeout(cropTimer); }
-    cropTimer = setTimeout(runCropPreview, 320);
+    cancelScheduledCrop();
+    cropTimer = setTimeout(function () {
+      cropTimer = null;
+      runCropPreview();
+    }, 320);
   }
 
   function runValidate() {
@@ -525,6 +544,12 @@
   }
 
   function runCropPreview() {
+    // Never request a crop from intermediate geometry while a vertex drag is
+    // in progress; the release handler issues the request for final geometry.
+    if (state.drag) {
+      cancelScheduledCrop();
+      return Promise.resolve();
+    }
     var slot = selectedSlot();
     if (!slot) {
       invalidateCrop();

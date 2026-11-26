@@ -150,6 +150,23 @@ in-flight crop requests; when geometry changes the old crop image and bbox are
 cleared at once rather than being shown while the replacement is pending.
 Debouncing is retained.
 
+### Crop requests during a vertex drag
+
+Starting a vertex drag cancels any pending debounced crop and clears the old
+crop/bbox. No crop request is issued while a drag is active — `runCropPreview`
+refuses to start one, and intermediate geometry is never previewed. Releasing
+the pointer validates the configuration and requests exactly one crop for the
+final polygon. Guard tokens and snapshot checks still apply, so a late response
+from before the drag can never be displayed. Panning does **not** invalidate a
+valid crop, because it changes no polygon geometry.
+
+### Validation after deletion
+
+Deleting a slot re-validates the new configuration, so the status and slot
+count always match what is on screen. Deleting the last slot therefore reports
+the configuration as **invalid** (schema v1 requires at least one slot) instead
+of leaving a stale `valid` status.
+
 ### Dragging and panning outside the canvas
 
 Pointer movement is tracked on `window`, not on the canvas, so a vertex drag or
@@ -238,12 +255,16 @@ unchanged. Do not scale or edit coordinates by hand to compensate for a move.
 ```powershell
 .venv\Scripts\python.exe -m pytest tests\integration\test_roi_annotator.py -q
 node tests\js\test_request_guard.js
+node tests\js\test_annotator_ui.js
 ```
 
 Backend routes and the CLI/binding contract are covered with pytest (Flask test
-client). The stale-response guard is covered by the dependency-free Node suite
-above (run automatically by pytest when `node` is on `PATH`). **Browser canvas
-interaction is not automated** — use the manual checklist below.
+client). The stale-response guard has a dependency-free Node suite, and
+`tests/js/test_annotator_ui.js` runs the **real** `annotator.js` against a tiny
+DOM shim with a fake clock to cover UI-state behaviour (drag/debounce
+interaction, deletion re-validation, panning). Both Node suites run
+automatically from pytest when `node` is on `PATH`. **Real browser canvas
+interaction is still not automated** — use the manual checklist below.
 
 ## Manual smoke-test checklist (browser)
 
@@ -282,3 +303,17 @@ Additional checks for the 4.6C.1 hardening:
     new configuration only.
 17. **Export JSON** and confirm the browser saves `roi_config.json`.
 18. Confirm `run.py --image X --host 0.0.0.0` fails with an argparse error.
+
+Final UI-state checks (4.6C.2):
+
+19. Select a slot, immediately start dragging a vertex, and keep the button
+    pressed past the 320 ms crop debounce — no crop request should be issued.
+20. Pause mid-drag, then keep moving the vertex — no intermediate crop or bbox
+    may appear at any point.
+21. Release the pointer — the final crop and bbox match the final polygon.
+22. Select a slot and pan (right-drag) without editing geometry — its valid
+    crop stays visible.
+23. Delete one slot of several — the validation count updates.
+24. Delete the final remaining slot — the configuration is reported invalid
+    (at least one slot required), not left as `valid`.
+25. Export with zero slots — the export is refused.
