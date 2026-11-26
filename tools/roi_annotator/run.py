@@ -1,11 +1,13 @@
-"""Launch the local ROI annotation tool (Phase 4.6C).
+"""Launch the local ROI annotation tool (Phase 4.6C; hardened in 4.6C.1).
 
 Usage:
 
     .venv\\Scripts\\python.exe tools\\roi_annotator\\run.py --image path\\to\\reference.jpg
 
-Binds to 127.0.0.1 only. No camera, no file writes, no debug mode, no
-auto-reloader. The reference image is decoded once at startup.
+The service binds to the loopback address **only**. There is deliberately no
+``--host`` option: this is a local desktop utility, so exposing it on a LAN or
+public interface is not supported. No camera access, no file writes, no debug
+mode, and no auto-reloader. The reference image is decoded once at startup.
 """
 
 import argparse
@@ -14,12 +16,16 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from annotator import ReferenceImageError, create_app  # noqa: E402
+from annotator import LOOPBACK_HOST, ReferenceImageError, create_app  # noqa: E402
 
 
 def build_parser():
+    """Return the CLI parser. It intentionally offers no host override."""
     parser = argparse.ArgumentParser(
-        description="Local parking-space ROI annotation tool (reference image only)."
+        description=(
+            "Local parking-space ROI annotation tool (reference image only, "
+            "binds to 127.0.0.1)."
+        )
     )
     parser.add_argument(
         "--image",
@@ -27,12 +33,7 @@ def build_parser():
         help="path to the reference frame image (read-only; never modified)",
     )
     parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="bind address (default 127.0.0.1; keep it local)",
-    )
-    parser.add_argument(
-        "--port", type=int, default=8765, help="bind port (default 8765)"
+        "--port", type=int, default=8765, help="loopback port (default 8765)"
     )
     parser.add_argument(
         "--camera-id",
@@ -51,17 +52,17 @@ def main(argv=None):
         return 2
     metadata = app.config["ROI_METADATA"]
     sys.stdout.write(
-        "ROI annotator: %s (%dx%d)\nhttp://%s:%d/\n"
+        "ROI annotator: %s (%dx%d)\nhttp://%s:%d/ (loopback only)\n"
         % (
             metadata["filename"],
             metadata["width"],
             metadata["height"],
-            args.host,
+            LOOPBACK_HOST,
             args.port,
         )
     )
     sys.stdout.flush()
-    app.run(host=args.host, port=args.port, debug=False, use_reloader=False)
+    app.run(host=LOOPBACK_HOST, port=args.port, debug=False, use_reloader=False)
     return 0
 
 

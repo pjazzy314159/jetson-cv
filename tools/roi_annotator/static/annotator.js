@@ -15,6 +15,10 @@
   "use strict";
 
   var META = window.ROI_METADATA || {};
+  var Guard = window.RoiRequestGuard || { createGuard: null };
+  if (typeof Guard.createGuard !== "function") {
+    throw new Error("request_guard.js must be loaded before annotator.js");
+  }
 
   var state = {
     image: null,
@@ -31,7 +35,9 @@
     preview: null,
     previewError: null,
     problems: [],
-    valid: null
+    valid: null,
+    cropGuard: Guard.createGuard(),
+    validateGuard: Guard.createGuard()
   };
 
   var el = {};
@@ -297,6 +303,7 @@
     state.slots.push({ slot_id: id, polygon: state.draft.slice() });
     state.selectedId = id;
     cancelDraft();
+    invalidateCrop();
     refresh();
   }
 
@@ -313,8 +320,7 @@
     if (!window.confirm("Delete slot " + slot.slot_id + "?")) { return; }
     state.slots = state.slots.filter(function (s) { return s.slot_id !== slot.slot_id; });
     state.selectedId = null;
-    state.preview = null;
-    state.previewError = null;
+    invalidateCrop();
     renderAll();
   }
 
@@ -330,6 +336,7 @@
       }
       slot.slot_id = proposed;
       state.selectedId = proposed;
+      invalidateCrop();
     }
     refresh();
   }
@@ -394,6 +401,8 @@
     var slot = selectedSlot();
     var vIndex = nearestVertex(p.x, p.y, slot);
     if (vIndex >= 0) {
+      // Editing geometry: the previous crop no longer describes this slot.
+      invalidateCrop();
       state.drag = { slot: slot, index: vIndex };
       return;
     }
@@ -456,6 +465,30 @@
     scheduleCrop();
   }
 
+  /* Snapshot used to decide whether an in-flight crop response is still
+   * relevant: the exact slot plus the exact configuration that was sent. */
+  function cropSnapshot(slot) {
+    return JSON.stringify({
+      slot_id: slot ? slot.slot_id : null,
+      config: buildConfig()
+    });
+  }
+
+  /* Stale every in-flight crop request AND drop the visible preview
+   * immediately, so a crop for old geometry/selection is never shown. */
+  function invalidateCrop() {
+    invalidateCropRequests();
+    state.preview = null;
+    state.previewError = null;
+    renderAll();
+  }
+
+  /* Stale in-flight crop requests without discarding a still-valid preview
+   * (used when only non-geometric configuration changes, e.g. camera ID). */
+  function invalidateCropRequests() {
+    state.cropGuard.invalidate();
+  }
+
   function scheduleValidate() {
     if (validateTimer) { clearTimeout(validateTimer); }
     validateTimer = setTimeout(runValidate, 220);
@@ -468,13 +501,23 @@
 
   function runValidate() {
     var config = buildConfig();
+    var payload = JSON.stringify(config);
+    var req = state.validateGuard.begin(payload);
     return postJson("/api/validate", { config: config })
       .then(function (data) {
+        // Ignore obsolete successes: another request superseded us, or the
+        // configuration has changed since this request was issued.
+        if (!state.validateGuard.isCurrent(req, JSON.stringify(buildConfig()))) {
+          return;
+        }
         state.valid = true;
         state.problems = [];
         showValidity("valid · " + data.slot_count + " slot(s)", true);
       })
       .catch(function (err) {
+        if (!state.validateGuard.isCurrent(req, JSON.stringify(buildConfig()))) {
+          return;
+        }
         state.valid = false;
         state.problems = err.problems || [err.message];
         showValidity("invalid", false, state.problems);
@@ -484,20 +527,26 @@
   function runCropPreview() {
     var slot = selectedSlot();
     if (!slot) {
-      state.preview = null;
-      state.previewError = null;
-      renderAll();
+      invalidateCrop();
       return Promise.resolve();
     }
+    var req = state.cropGuard.begin(cropSnapshot(slot));
     return postJson("/api/crop-preview", {
       config: buildConfig(),
       slot_id: slot.slot_id
     }).then(function (data) {
+      var current = selectedSlot();
+      // Obsolete success must not restore a deleted/deselected slot's crop.
+      if (!state.cropGuard.isCurrent(req, cropSnapshot(current))) { return; }
+      if (!current || current.slot_id !== data.slot_id) { return; }
       state.preview = data;
       state.previewError = null;
       renderAll();
     }).catch(function (err) {
-      // Never show a stale crop as current.
+      var current = selectedSlot();
+      // Obsolete error must not clear a newer valid preview.
+      if (!state.cropGuard.isCurrent(req, cropSnapshot(current))) { return; }
+      if (!current) { return; }
       state.preview = null;
       state.previewError = err.message +
         (err.problems && err.problems.length ? " (" + err.problems.join("; ") + ")" : "");
@@ -520,9 +569,7 @@
 
   function selectSlot(id) {
     state.selectedId = id;
-    state.preview = null;
-    state.previewError = null;
-    renderAll();
+    invalidateCrop();
     if (id) { scheduleCrop(); }
   }
 
@@ -615,7 +662,9 @@
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        // Revoking synchronously can cancel the download in Chromium, so the
+        // object URL is released only after the browser has consumed it.
+        setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
         el.importStatus.textContent = "exported configuration";
       })
       .catch(function (err) {
@@ -626,6 +675,9 @@
 
   function importJson(file) {
     var reader = new FileReader();
+    reader.onerror = function () {
+      el.importStatus.textContent = "import failed: could not read the selected file";
+    };
     reader.onload = function () {
       postJson("/api/import", { text: String(reader.result) })
         .then(function (data) {
@@ -635,8 +687,7 @@
           });
           el.cameraId.value = cfg.camera_id;
           state.selectedId = null;
-          state.preview = null;
-          state.previewError = null;
+          invalidateCrop();
           el.importStatus.textContent = "imported " + state.slots.length + " slot(s)";
           refresh();
         })
@@ -671,10 +722,17 @@
       }
       el.importFile.value = "";
     });
-    el.cameraId.addEventListener("change", refresh);
+    el.cameraId.addEventListener("change", function () {
+      // Configuration changed: drop in-flight crop/validation responses.
+      invalidateCropRequests();
+      refresh();
+    });
 
+    // Pointer movement is tracked at the window level so a vertex drag or a
+    // pan keeps working after the pointer leaves the canvas. Coordinates stay
+    // canvas-relative (the canvas rect is fixed), so the transform is intact.
     el.canvas.addEventListener("mousedown", onPointerDown);
-    el.canvas.addEventListener("mousemove", onPointerMove);
+    window.addEventListener("mousemove", onPointerMove);
     window.addEventListener("mouseup", onPointerUp);
     el.canvas.addEventListener("wheel", onWheel, { passive: false });
     el.canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });

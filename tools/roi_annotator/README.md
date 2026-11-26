@@ -59,15 +59,18 @@ Options:
 | Flag | Default | Meaning |
 |---|---|---|
 | `--image` | required | reference image; decoded once, never modified |
-| `--host` | `127.0.0.1` | bind address (keep it local) |
-| `--port` | `8765` | bind port |
+| `--port` | `8765` | loopback port |
 | `--camera-id` | empty | optional prefill for the Camera ID field (never auto-applied) |
 
 Then open <http://127.0.0.1:8765/>.
 
-The server binds to localhost only, runs with debug and the reloader disabled,
-and writes no files. It refuses to start if the image is missing or cannot be
-decoded.
+**Binding is fixed to `127.0.0.1`.** There is no `--host` option and no way to
+override the bind address from the command line: passing `--host` is rejected
+by the argument parser. The tool is a local desktop utility; exposing it to a
+LAN or public interface is deliberately unsupported, and no authentication or
+remote-access feature exists. The server runs with debug and the reloader
+disabled and writes no files. It refuses to start if the image is missing or
+cannot be decoded.
 
 ## Loading the reference image
 
@@ -124,6 +127,35 @@ current.
 
 Previews refresh on completion, selection, and edit (debounced; not during
 pointer movement).
+
+### Stale-response protection
+
+Validation and crop-preview responses are asynchronous and can arrive out of
+order. Both use a request-generation guard (`static/request_guard.js`): every
+request records a monotonically increasing token **and** an exact snapshot of
+what it was issued for (the configuration, plus the `slot_id` for crops). A
+response is applied only if its token is still the newest and its snapshot
+still matches the current state; obsolete successes and obsolete errors are
+discarded, so
+
+- a crop for a previously selected slot cannot appear under the current slot,
+- a crop for old coordinates cannot overwrite the preview after an edit,
+- an obsolete crop error cannot clear a newer valid preview,
+- a response for a deleted or deselected slot cannot repopulate the preview,
+- a stale validation result cannot overwrite the current status or problems.
+
+Changing selection, finishing a polygon, starting a vertex drag, renaming,
+deleting, importing, or editing the camera ID **immediately** invalidates
+in-flight crop requests; when geometry changes the old crop image and bbox are
+cleared at once rather than being shown while the replacement is pending.
+Debouncing is retained.
+
+### Dragging and panning outside the canvas
+
+Pointer movement is tracked on `window`, not on the canvas, so a vertex drag or
+a pan keeps working when the pointer leaves the canvas and ends correctly on
+mouse release. Coordinates stay canvas-relative (the canvas rect is fixed), so
+the image-space transform is unchanged.
 
 ## Import and export
 
@@ -205,13 +237,20 @@ unchanged. Do not scale or edit coordinates by hand to compensate for a move.
 
 ```powershell
 .venv\Scripts\python.exe -m pytest tests\integration\test_roi_annotator.py -q
+node tests\js\test_request_guard.js
 ```
 
-Backend routes are covered with Flask's test client. **Browser canvas
-interaction is not automated** in this environment — use the manual checklist
-below.
+Backend routes and the CLI/binding contract are covered with pytest (Flask test
+client). The stale-response guard is covered by the dependency-free Node suite
+above (run automatically by pytest when `node` is on `PATH`). **Browser canvas
+interaction is not automated** — use the manual checklist below.
 
 ## Manual smoke-test checklist (browser)
+
+Automated coverage: all backend routes (Flask test client, 47 tests) and the
+request-guard logic itself (Node, `tests/js/test_request_guard.js`). **Browser
+canvas interaction is not automated** — no browser-automation package is
+installed. Verify by hand:
 
 1. Launch with a reference image; the frame appears fitted to the view.
 2. Zoom with the wheel, pan with right-drag, press **Fit**.
@@ -226,3 +265,20 @@ below.
 9. **Import JSON** with a mismatched `reference_frame`; it is refused and the
    existing polygons remain.
 10. Delete a slot (confirm), then re-export.
+
+Additional checks for the 4.6C.1 hardening:
+
+11. Start dragging a vertex, move the pointer **outside the canvas**, and
+    release there — the vertex follows the pointer and the drag ends cleanly.
+12. Start panning with right-drag, move outside the canvas, release — panning
+    continues and stops.
+13. Rapidly click slot A then slot B while previews are pending — only B's crop
+    is ever shown.
+14. Drag a vertex and immediately select another slot — no crop for the old
+    geometry appears.
+15. Delete the selected slot while its preview is pending — the preview stays
+    empty and does not reappear.
+16. Change the camera ID while validation is pending — the status reflects the
+    new configuration only.
+17. **Export JSON** and confirm the browser saves `roi_config.json`.
+18. Confirm `run.py --image X --host 0.0.0.0` fails with an argparse error.

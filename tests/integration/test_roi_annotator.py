@@ -413,3 +413,122 @@ def test_no_filesystem_path_endpoints(client):
         if resp.status_code == 200:
             # The documented endpoint ignores query parameters entirely.
             assert resp.get_json()["width"] == FRAME_W
+
+
+# --------------------------------------------------- loopback binding (4.6C.1)
+
+
+def load_runner():
+    """Import tools/roi_annotator/run.py under an isolated module name."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "roi_annotator_run", os.path.join(TOOL_DIR, "run.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_loopback_host_constant_is_loopback():
+    assert annotator.LOOPBACK_HOST == "127.0.0.1"
+
+
+def test_cli_has_no_host_option(frame_path):
+    runner = load_runner()
+    options = [opt for action in runner.build_parser()._actions
+               for opt in action.option_strings]
+    assert "--host" not in options
+    # A host override must be rejected outright, not silently ignored.
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--image", frame_path, "--host", "0.0.0.0"])
+
+
+@pytest.mark.parametrize("bad_host", ["0.0.0.0", "192.168.0.10", "::"])
+def test_cli_rejects_any_host_override(frame_path, bad_host):
+    runner = load_runner()
+    with pytest.raises(SystemExit):
+        runner.build_parser().parse_args(["--image", frame_path, "--host", bad_host])
+
+
+def test_main_binds_loopback_and_disables_debug(frame_path, monkeypatch, capsys):
+    runner = load_runner()
+    captured = {}
+
+    class FakeApp(object):
+        config = {"ROI_METADATA": {"filename": "ref.png", "width": 8, "height": 6}}
+
+        def run(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        runner, "create_app",
+        lambda path, camera_id_hint=None: FakeApp()
+    )
+    assert runner.main(["--image", frame_path, "--port", "9123"]) == 0
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 9123
+    assert captured["debug"] is False
+    assert captured["use_reloader"] is False
+    out = capsys.readouterr().out
+    assert "http://127.0.0.1:9123/" in out
+    assert "loopback only" in out
+
+
+def test_main_reports_bad_image_with_exit_code_two(tmp_path):
+    runner = load_runner()
+    assert runner.main(["--image", str(tmp_path / "missing.png")]) == 2
+
+
+def test_index_loads_guard_before_annotator(client):
+    html = client.get("/").get_data(as_text=True)
+    guard_at = html.find("request_guard.js")
+    annotator_at = html.find("annotator.js")
+    assert guard_at != -1 and annotator_at != -1
+    assert guard_at < annotator_at
+
+
+# ------------------------------------------------- stale-response guard (4.6C.1)
+
+
+def read_tool_file(*parts):
+    path = os.path.join(REPO_ROOT, "tools", "roi_annotator", *parts)
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def test_annotator_js_tracks_pointer_movement_at_window_level():
+    source = read_tool_file("static", "annotator.js")
+    assert 'window.addEventListener("mousemove", onPointerMove)' in source
+    # The canvas must not own movement, or drags stop at the canvas edge.
+    assert 'canvas.addEventListener("mousemove"' not in source
+    assert "function screenToImage" in source
+
+
+def test_annotator_js_uses_request_guard_for_both_requests():
+    source = read_tool_file("static", "annotator.js")
+    assert "Guard.createGuard()" in source
+    assert source.count("Guard.createGuard()") == 2
+    assert "state.validateGuard.isCurrent" in source
+    assert "state.cropGuard.isCurrent" in source
+    assert "function invalidateCrop" in source
+
+
+def test_export_revocation_is_deferred():
+    source = read_tool_file("static", "annotator.js")
+    assert "setTimeout(function () { URL.revokeObjectURL(url); }, 20000);" in source
+
+
+def test_request_guard_node_suite_passes():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js not available for the request-guard suite")
+    script = os.path.join(REPO_ROOT, "tests", "js", "test_request_guard.js")
+    completed = subprocess.run(
+        [node, script], capture_output=True, text=True
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "request-guard tests passed" in completed.stdout

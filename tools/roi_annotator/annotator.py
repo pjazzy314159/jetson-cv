@@ -56,6 +56,9 @@ from jetson_cv.runtime.roi import (  # noqa: E402
 
 _MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+#: The annotator binds to loopback only; exposing it on a LAN is unsupported.
+LOOPBACK_HOST = "127.0.0.1"
+
 #: Exact top-level keys of a schema v1 ROI configuration (strict validation).
 CONFIG_KEYS = (
     "schema_version",

@@ -105,6 +105,7 @@
 <script>
   window.ROI_METADATA = {{ metadata|tojson }};
 </script>
+<script src="{{ url_for('static', filename='request_guard.js') }}"></script>
 <script src="{{ url_for('static', filename='annotator.js') }}"></script>
 </body>
 </html>
