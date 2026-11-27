@@ -25,6 +25,8 @@ def test_runtime_package_has_modules_to_check():
         "mailbox.py",
         "live.py",
         "image_replay.py",
+        "state.py",
+        "events.py",
         "cadence.py",
         "b2.py",
         "smallcnn.py",

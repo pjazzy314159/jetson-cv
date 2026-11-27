@@ -1,4 +1,4 @@
-"""Deterministic image-sequence replay for the live runtime (Phase 4.7B).
+"""Deterministic image-sequence replay for the live runtime (Phase 4.7B/4.7C).
 
 Flow (host only, no camera)::
 
@@ -8,7 +8,8 @@ Flow (host only, no camera)::
                            -> observation cadence (explicit frame_stride)
                            -> one B2SlotController per slot
                            -> injected classifier or real SmallCNN
-                           -> structured, deterministic results
+                           -> per-slot state manager -> structured events
+                           -> deterministic, status-tagged JSON report
 
 Design rules
 ------------
@@ -27,6 +28,9 @@ Design rules
 - The classifier is either the real SmallCNN (only when its weights load and
   the SHA-256 matches) or an explicitly labelled deterministic test double.
   Test-double predictions are never presented as recognition accuracy.
+- Slot state comes from :mod:`jetson_cv.runtime.state` and is fed only by
+  successful classifier outcomes; events come from
+  :mod:`jetson_cv.runtime.events`.
 
 Python 3.6 compatible. ``cv2`` and ``torch`` are imported lazily.
 """
@@ -41,6 +45,19 @@ from .cadence import (
     ObservationCadenceSampler,
 )
 from .cropping import CropGeometryError, roi_to_classifier_crop, slot_pixel_bounds
+from .events import (
+    ERROR_CLASSIFIER,
+    ERROR_CROP_GEOMETRY,
+    ERROR_FRAME_READ,
+    ERROR_PREVIEW,
+    STATUS_COMPLETE,
+    STATUS_FAILED,
+    STATUS_PARTIAL,
+    compute_run_identity,
+    event_counts,
+    file_sha256,
+    make_event,
+)
 from .frame_source import (
     Frame,
     FrameReadError,
@@ -195,17 +212,25 @@ def run_image_replay(
     classifier_kind=CLASSIFIER_TEST_DOUBLE,
     clock=None,
     preview_writer=None,
+    weight_sha256=None,
 ):
     """Replay an ordered image manifest through ROI -> B2 -> classifier.
 
-    Returns a structured, JSON-serialisable dict:
+    Returns a JSON-serialisable report with an explicit execution ``status``:
 
-    ``configuration`` (stride, classifier kind, frame/slot counts),
-    ``frames`` (per-frame ``frame_index``, ``path``, ``observations``),
-    ``summary`` (counts, per-slot state, cadence stats, errors).
+    - ``COMPLETE``: every manifest image was processed and every due
+      observation completed without errors;
+    - ``PARTIAL``: the replay started but stopped early, or at least one
+      observation or preview failed (earlier successful work is retained);
+    - ``FAILED``: no usable result could be produced (the first frame could not
+      be read).
 
-    No accuracy or ground-truth claim is made: the report contains only what
-    the pipeline actually did.
+    Raises for invalid input configuration (bad ROI, stride, classifier kind,
+    mismatched frame size); those are input errors, not execution statuses.
+
+    Slot state comes from :class:`~jetson_cv.runtime.state.SlotStateManager`
+    and is fed only by successful classifier outcomes; structured events are
+    appended in (frame ascending, ROI slot order) sequence.
     """
     if classifier_kind not in (CLASSIFIER_ACTUAL, CLASSIFIER_TEST_DOUBLE):
         raise ImageSequenceError(
@@ -213,11 +238,14 @@ def run_image_replay(
             % (CLASSIFIER_ACTUAL, CLASSIFIER_TEST_DOUBLE)
         )
     if isinstance(stride, bool) or not isinstance(stride, int) or stride <= 0:
-        raise ImageSequenceError("stride must be a positive integer, got %r" % (stride,))
+        raise ImageSequenceError(
+            "stride must be a positive integer, got %r" % (stride,)
+        )
     if not callable(classifier):
         raise ImageSequenceError("classifier must be callable")
 
-    from .b2 import B2SlotController  # local import keeps module import cheap
+    from .b2 import B2Config, B2SlotController
+    from .state import SlotStateManager
 
     config = _require_roi_config(roi_config)
     source = ImageSequenceFrameSource(paths, clock=clock)
@@ -227,11 +255,31 @@ def run_image_replay(
         slot.slot_id: B2SlotController(slot.slot_id, classifier)
         for slot in config.slots
     }
+    states = SlotStateManager(list(config.slot_ids))
+
+    b2_config = B2Config()
+    identity = compute_run_identity(
+        [file_sha256(path) for path in source.manifest],
+        config, stride, b2_config.threshold, b2_config.audit_interval,
+        classifier_kind, weight_sha256,
+    )
+    run_id = identity["run_id"]
+    fingerprint = identity["run_fingerprint"]
 
     frames_out = []
+    events = []
     errors = []
-    total_observations = 0
+    counters = {
+        "frames_expected": len(source.manifest),
+        "frames_processed": 0,
+        "frames_failed": 0,
+        "observations_due": 0,
+        "observations_succeeded": 0,
+        "observations_failed": 0,
+        "classifier_invocations": 0,
+    }
     seen_size = None
+    broke_early = False
     source.open()
     try:
         while True:
@@ -239,8 +287,13 @@ def run_image_replay(
                 frame = source.read()
             except FrameReadError as exc:
                 sampler.note_failed_read()
-                errors.append({"frame_index": sampler.stats()["frames_read"],
-                               "error": "frame_read: %s" % (exc,)})
+                counters["frames_failed"] += 1
+                broke_early = True
+                errors.append({
+                    "category": ERROR_FRAME_READ,
+                    "frame_index": len(frames_out),
+                    "error": "%s: %s" % (ERROR_FRAME_READ, exc),
+                })
                 break
             if frame is None:
                 break
@@ -253,7 +306,9 @@ def run_image_replay(
                         % (size[0], size[1], config.width, config.height)
                     )
             due = sampler.observations_for(frame)
+            counters["observations_due"] += len(due)
             observations = []
+            frame_failed = False
             for slot_id in due:
                 slot = config.slot(slot_id)
                 observation = {
@@ -263,20 +318,37 @@ def run_image_replay(
                 try:
                     bounds = slot_pixel_bounds(slot, config)
                     crop = roi_to_classifier_crop(frame.image, slot, config)
-                    result = controllers[slot_id].observe(crop)
                 except CropGeometryError as exc:
-                    observation["error"] = "crop_geometry: %s" % (exc,)
-                    errors.append({"frame_index": frame.index, "slot_id": slot_id,
-                                   "error": observation["error"]})
+                    frame_failed = True
+                    counters["observations_failed"] += 1
+                    observation["error"] = "%s: %s" % (
+                        ERROR_CROP_GEOMETRY, exc)
+                    errors.append({
+                        "category": ERROR_CROP_GEOMETRY,
+                        "frame_index": int(frame.index),
+                        "slot_id": slot_id,
+                        "error": observation["error"],
+                    })
                     observations.append(observation)
                     continue
+                try:
+                    result = controllers[slot_id].observe(crop)
                 except Exception as exc:
-                    observation["error"] = "classifier: %s: %s" % (
-                        type(exc).__name__, exc)
-                    errors.append({"frame_index": frame.index, "slot_id": slot_id,
-                                   "error": observation["error"]})
+                    frame_failed = True
+                    counters["observations_failed"] += 1
+                    counters["classifier_invocations"] += 1
+                    observation["error"] = "%s: %s: %s" % (
+                        ERROR_CLASSIFIER, type(exc).__name__, exc)
+                    errors.append({
+                        "category": ERROR_CLASSIFIER,
+                        "frame_index": int(frame.index),
+                        "slot_id": slot_id,
+                        "error": observation["error"],
+                    })
                     observations.append(observation)
                     continue
+                if result.invoked:
+                    counters["classifier_invocations"] += 1
                 observation.update({
                     "roi_bounds": [int(v) for v in bounds],
                     "crop_size": [int(crop.shape[1]), int(crop.shape[0])],
@@ -291,18 +363,55 @@ def run_image_replay(
                     "observation_count": result.observation_count,
                 })
                 observations.append(observation)
-                total_observations += 1
+                counters["observations_succeeded"] += 1
+                if result.invoked:
+                    transition = states.record(
+                        slot_id, result.prediction, result.observation_index,
+                        frame.index,
+                    )
+                    events.append(make_event(
+                        run_id, fingerprint, len(events), frame.index,
+                        source.manifest[frame.index], slot_id,
+                        transition.event_type, transition.previous,
+                        transition.current, result.reason,
+                        result.observation_index, classifier_kind,
+                    ))
             frames_out.append({
                 "frame_index": int(frame.index),
                 "path": source.manifest[frame.index],
                 "observations": observations,
+                "failed": bool(frame_failed),
             })
+            counters["frames_processed"] += 1
+            if frame_failed:
+                counters["frames_failed"] += 1
             if preview_writer is not None:
-                preview_writer(frame, config, observations)
+                try:
+                    preview_writer(frame, config, observations)
+                except Exception as exc:
+                    counters["frames_failed"] += 1
+                    errors.append({
+                        "category": ERROR_PREVIEW,
+                        "frame_index": int(frame.index),
+                        "error": "%s: %s: %s" % (
+                            ERROR_PREVIEW, type(exc).__name__, exc),
+                    })
     finally:
         source.close()
 
+    if (counters["frames_processed"] == 0
+            and counters["observations_succeeded"] == 0 and errors):
+        status = STATUS_FAILED
+    elif (broke_early or counters["frames_failed"]
+          or counters["observations_failed"]):
+        status = STATUS_PARTIAL
+    elif counters["frames_processed"] != counters["frames_expected"]:
+        status = STATUS_PARTIAL
+    else:
+        status = STATUS_COMPLETE
+
     cadence_stats = sampler.stats()
+    counts_by_type = event_counts(events)
     return {
         "configuration": {
             "classifier_kind": classifier_kind,
@@ -311,18 +420,40 @@ def run_image_replay(
             "frames_in_manifest": len(source.manifest),
             "slots": list(config.slot_ids),
             "frame_size": None if seen_size is None else list(seen_size),
+            "b2_threshold": b2_config.threshold,
+            "b2_audit_interval": b2_config.audit_interval,
+            "weight_sha256": weight_sha256,
         },
+        "run_id": run_id,
+        "run_fingerprint": fingerprint,
+        "status": status,
         "frames": frames_out,
+        "events": events,
         "summary": {
-            "frames_processed": len(frames_out),
-            "observations": total_observations,
+            "status": status,
+            "counters": counters,
+            # Flat mirrors of the counters keep earlier reports working.
+            "frames_expected": counters["frames_expected"],
+            "frames_processed": counters["frames_processed"],
+            "frames_failed": counters["frames_failed"],
+            "observations_due": counters["observations_due"],
+            "observations_succeeded": counters["observations_succeeded"],
+            "observations_failed": counters["observations_failed"],
+            "classifier_invocations": counters["classifier_invocations"],
+            "observations": counters["observations_succeeded"],
             "errors": errors,
+            "error_count": len(errors),
+            "event_count": len(events),
+            "event_counts": counts_by_type,
+            "state_snapshots": states.snapshot(),
+            "classifications": states.classification_count,
             "cadence": cadence_stats,
             "slot_states": {
                 slot_id: {
                     "state": controllers[slot_id].state,
                     "observation_count": controllers[slot_id].observation_count,
                     "invocation_count": controllers[slot_id].invocation_count,
+                    "last_confirmed_class": states.state(slot_id),
                 }
                 for slot_id in config.slot_ids
             },
@@ -330,3 +461,8 @@ def run_image_replay(
             "timestamps_are_synthetic": True,
         },
     }
+
+
+def replay_exit_code(status):
+    """Map a replay status to the CLI exit code (0 COMPLETE, 1 otherwise)."""
+    return 0 if status == STATUS_COMPLETE else 1

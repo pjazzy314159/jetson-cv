@@ -32,10 +32,12 @@ _SRC = os.path.join(_REPO_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
+from jetson_cv.runtime.events import STATUS_COMPLETE, write_jsonl  # noqa: E402
 from jetson_cv.runtime.image_replay import (  # noqa: E402
     CLASSIFIER_ACTUAL,
     CLASSIFIER_TEST_DOUBLE,
     MeanIntensityTestClassifier,
+    replay_exit_code,
     run_image_replay,
 )
 from jetson_cv.runtime.roi import ROIConfigError, load_roi_config  # noqa: E402
@@ -63,6 +65,8 @@ def build_parser():
                         help="test-double mean-intensity threshold (default 127.5)")
     parser.add_argument("--preview-dir", default="",
                         help="optional directory for annotated preview PNGs")
+    parser.add_argument("--events-out", default="",
+                        help="optional JSONL path for structured state events")
     return parser
 
 
@@ -81,9 +85,13 @@ def load_manifest(path):
 
 
 def build_classifier(args):
-    """Return ``(classifier, kind)``; the real model only when weights verify."""
+    """Return ``(classifier, kind, weight_sha256)``.
+
+    The real model is used only when weights verify; otherwise the
+    deterministic test double is returned and labelled as such.
+    """
     if not args.weights:
-        return MeanIntensityTestClassifier(args.threshold), CLASSIFIER_TEST_DOUBLE
+        return MeanIntensityTestClassifier(args.threshold), CLASSIFIER_TEST_DOUBLE, None
     if not args.weights_sha256:
         raise ValueError("--weights requires --weights-sha256")
     from jetson_cv.runtime.smallcnn import load_smallcnn_classifier
@@ -91,7 +99,7 @@ def build_classifier(args):
     classifier = load_smallcnn_classifier(
         args.weights, args.weights_sha256, device=args.device
     )
-    return classifier, CLASSIFIER_ACTUAL
+    return classifier, CLASSIFIER_ACTUAL, args.weights_sha256.lower()
 
 
 def make_preview_writer(directory):
@@ -133,26 +141,32 @@ def main(argv=None):
             raise ValueError("--stride must be a positive integer")
         paths = load_manifest(args.manifest)
         roi = load_roi_config(args.roi)
-        classifier, kind = build_classifier(args)
+        classifier, kind, weight_sha256 = build_classifier(args)
         report = run_image_replay(
             paths, roi, classifier,
             stride=args.stride,
             classifier_kind=kind,
             preview_writer=make_preview_writer(args.preview_dir),
+            weight_sha256=weight_sha256,
         )
-    except (ValueError, ROIConfigError) as exc:
+    except (ValueError, ROIConfigError, OSError) as exc:
         sys.stderr.write("error: %s\n" % (exc,))
         return 2
-    except Exception as exc:  # runtime failure: report, do not traceback
+    except Exception as exc:  # runtime failure before any result exists
         sys.stderr.write("error: %s: %s\n" % (type(exc).__name__, exc))
         return 1
+
+    # A partial or failed run still writes its report: earlier successful
+    # observations must not be discarded just because a later image failed.
     text = json.dumps(report, indent=1, sort_keys=True) + "\n"
     if args.out:
         with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
     else:
         sys.stdout.write(text)
-    return 0
+    if args.events_out:
+        write_jsonl(args.events_out, report["events"])
+    return replay_exit_code(report["status"])
 
 
 if __name__ == "__main__":
