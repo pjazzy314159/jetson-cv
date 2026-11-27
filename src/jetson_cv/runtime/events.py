@@ -150,11 +150,16 @@ def sanitize_image_ref(label):
 
     A portable reference is relative, uses POSIX separators, and contains no
     drive prefix, no leading slash/backslash (POSIX or UNC), no empty, ``.`` or
-    ``..`` component, and no control characters.
+    ``..`` component, and no control characters. Control characters are checked
+    on the **raw** value, before any trimming, so a label with a leading or
+    trailing tab/newline/NUL is rejected rather than silently normalized; only
+    ordinary surrounding spaces are trimmed.
     """
     if not isinstance(label, str):
         return None
-    text = label.strip().replace("\\", "/")
+    if _UNSAFE_REF_CHARS.search(label):
+        return None
+    text = label.strip(" ").replace("\\", "/")
     if not text:
         return None
     if _DRIVE_PATTERN.match(text):
@@ -164,8 +169,6 @@ def sanitize_image_ref(label):
     while text.startswith("./"):
         text = text[2:]
     if not text:
-        return None
-    if _UNSAFE_REF_CHARS.search(text):
         return None
     parts = text.split("/")
     for part in parts:
@@ -219,32 +222,35 @@ def build_classifier_descriptor(kind, classifier=None, threshold=None,
                                 weight_sha256=None, device=None):
     """Return an explicit classifier descriptor for run identity.
 
-    Every behaviour-affecting parameter must be recorded. Known modes:
+    Auto-derivation policy: this function never *claims* reproducibility it
+    cannot support. When required information is missing it returns an opaque
+    descriptor (``{"kind": kind, "opaque": true}``), which the report marks
+    ``reproducible: false``.
 
-    - ``injected_test_double``: ``{"kind", "threshold"}`` (the threshold comes
+    - ``injected_test_double``: ``{"kind", "threshold"}`` — the threshold comes
       from the caller or from the documented ``threshold`` attribute of
-      :class:`~jetson_cv.runtime.image_replay.MeanIntensityTestClassifier`);
-    - ``actual_smallcnn``: ``{"kind", "weight_sha256", "device"}``.
+      :class:`~jetson_cv.runtime.image_replay.MeanIntensityTestClassifier`;
+    - ``actual_smallcnn``: ``{"kind", "weight_sha256", "device"}`` — both the
+      verified weight SHA **and** the execution device are required.
 
-    A classifier whose parameters cannot be described is marked
-    ``{"opaque": true}`` and the run is reported as non-reproducible, rather
-    than guessing what it does.
+    :func:`validate_classifier_descriptor` is stricter: it rejects a supplied
+    descriptor that claims ``actual_smallcnn`` without a device or SHA, so a
+    caller cannot bypass this by passing a descriptor directly.
     """
     if kind == CLASSIFIER_KIND_TEST_DOUBLE:
         if threshold is None:
             threshold = getattr(classifier, "threshold", None)
-        if threshold is None:
+        if threshold is None or _finite_number(threshold) is None:
             return {"kind": kind, "opaque": True}
         return {"kind": kind, "threshold": float(threshold)}
     if kind == CLASSIFIER_KIND_ACTUAL:
-        descriptor = {"kind": kind}
-        if weight_sha256:
-            descriptor["weight_sha256"] = str(weight_sha256).lower()
-        else:
-            descriptor["opaque"] = True
-        if device:
-            descriptor["device"] = str(device)
-        return descriptor
+        if not _is_hex_digest(weight_sha256) or device not in SUPPORTED_DEVICES:
+            return {"kind": kind, "opaque": True}
+        return {
+            "kind": kind,
+            "weight_sha256": str(weight_sha256).lower(),
+            "device": str(device),
+        }
     raise ValueError("unknown classifier kind %r" % (kind,))
 
 
@@ -285,10 +291,12 @@ def validate_classifier_descriptor(descriptor, classifier_kind,
     if not isinstance(descriptor, dict):
         raise ValueError("classifier descriptor must be an object")
     try:
-        json.dumps(descriptor, sort_keys=True)
+        # allow_nan=False also rejects NaN/Infinity, which would otherwise be
+        # serialised as non-standard JSON tokens.
+        json.dumps(descriptor, sort_keys=True, allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError(
-            "classifier descriptor must be JSON-serialisable: %s" % (exc,)
+            "classifier descriptor must be strict JSON data: %s" % (exc,)
         )
     kind = descriptor.get("kind")
     if kind != classifier_kind:
@@ -338,14 +346,18 @@ def validate_classifier_descriptor(descriptor, classifier_kind,
             "weight SHA-256"
         )
     device = descriptor.get("device")
-    if device is not None and device not in SUPPORTED_DEVICES:
+    if device is None:
+        raise ValueError(
+            "actual_smallcnn descriptor requires an explicit execution device "
+            "(%s)" % (", ".join(SUPPORTED_DEVICES),)
+        )
+    if device not in SUPPORTED_DEVICES:
         raise ValueError(
             "unsupported device %r (expected one of %s)"
             % (device, ", ".join(SUPPORTED_DEVICES))
         )
     normalized["weight_sha256"] = weight_sha256
-    if device is not None:
-        normalized["device"] = device
+    normalized["device"] = device
     return normalized
 
 
@@ -366,7 +378,11 @@ def compute_run_identity(manifest_digests, roi_config, stride,
         classifier_descriptor = build_classifier_descriptor(
             classifier_kind, weight_sha256=weight_sha256
         )
-    descriptor = dict(classifier_descriptor)
+    # Public callers must not bypass validation by calling this directly.
+    descriptor = validate_classifier_descriptor(
+        dict(classifier_descriptor),
+        dict(classifier_descriptor).get("kind"),
+    )
     provenance = {
         "manifest_digests": list(manifest_digests),
         "roi": normalized_roi(roi_config),
@@ -501,6 +517,14 @@ def event_problems(event):
             problems.append(
                 "image_id %r must be 'f<ordinal>-<12 hex chars>'" % (image_id_value,)
             )
+        else:
+            ordinal = int(image_id_value[1:image_id_value.index("-")])
+            frame_index_value = event.get("frame_index")
+            if _is_int(frame_index_value) and ordinal != frame_index_value:
+                problems.append(
+                    "image_id ordinal %d does not match frame_index %d"
+                    % (ordinal, frame_index_value)
+                )
 
     image_ref_value = event.get("image_ref")
     if _is_non_empty_str(image_ref_value):

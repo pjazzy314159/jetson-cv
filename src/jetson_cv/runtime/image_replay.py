@@ -114,9 +114,9 @@ class ImageSequenceFrameSource(FrameSource):
         cleaned = []
         for index, path in enumerate(manifest):
             if not isinstance(path, str) or not path.strip():
+                # Never echo the value: it may be an absolute local path.
                 raise ImageSequenceError(
-                    "manifest entry %d must be a non-empty path string, got %r"
-                    % (index, path)
+                    "manifest entry %d must be a non-empty path string" % (index,)
                 )
             cleaned.append(path)
         if labels is not None:
@@ -130,9 +130,12 @@ class ImageSequenceFrameSource(FrameSource):
             for index, label in enumerate(labels):
                 normalized = sanitize_image_ref(label)
                 if normalized is None:
+                    # The rejected value is deliberately not echoed: it may be
+                    # an absolute path containing drive letters or usernames.
                     raise ImageSequenceError(
-                        "image label %d (%r) is not a portable relative "
-                        "reference" % (index, label)
+                        "image label %d is not a portable relative reference "
+                        "(absolute, drive-qualified, UNC, parent-traversal or "
+                        "control-character labels are rejected)" % (index,)
                     )
                 portable.append(normalized)
             labels = portable
@@ -167,11 +170,19 @@ class ImageSequenceFrameSource(FrameSource):
 
     def open(self):
         self._ensure_open()
-        missing = [p for p in self._paths if not os.path.isfile(p)]
+        missing = [index for index, path in enumerate(self._paths)
+                   if not os.path.isfile(path)]
         if missing:
+            # Report portable references only: raw paths may contain drive
+            # letters, usernames, home directories or UNC shares.
+            listed = ", ".join(
+                "frame %d (%s)" % (index, self._labels[index])
+                for index in missing[:3]
+            )
+            if len(missing) > 3:
+                listed += ", ..."
             raise ImageSequenceError(
-                "manifest image(s) not found: %s"
-                % (", ".join(repr(p) for p in missing[:3]),)
+                "manifest image(s) not found: %s" % (listed,)
             )
         try:
             import cv2
@@ -343,13 +354,6 @@ def run_image_replay(
     states = SlotStateManager(list(config.slot_ids))
 
     b2_config = B2Config()
-    digests = [file_sha256(path) for path in source.manifest]
-    identity = compute_run_identity(
-        digests, config, stride, b2_config.threshold, b2_config.audit_interval,
-        classifier_descriptor=descriptor,
-    )
-    run_id = identity["run_id"]
-    fingerprint = identity["run_fingerprint"]
 
     frames_out = []
     events = []
@@ -372,8 +376,19 @@ def run_image_replay(
     }
     seen_size = None
     broke_early = False
+    # Open first: existence/decodability problems are reported through the
+    # source's portable error messages, before any path is used for hashing.
     source.open()
     try:
+        # Content hashes feed run identity and image_id; they can only be taken
+        # once every manifest entry has been confirmed to exist.
+        digests = [file_sha256(path) for path in source.manifest]
+        identity = compute_run_identity(
+            digests, config, stride, b2_config.threshold,
+            b2_config.audit_interval, classifier_descriptor=descriptor,
+        )
+        run_id = identity["run_id"]
+        fingerprint = identity["run_fingerprint"]
         while True:
             try:
                 frame = source.read()
