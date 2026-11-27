@@ -24,6 +24,7 @@ def test_runtime_package_has_modules_to_check():
         "cropping.py",
         "mailbox.py",
         "live.py",
+        "image_replay.py",
         "cadence.py",
         "b2.py",
         "smallcnn.py",
