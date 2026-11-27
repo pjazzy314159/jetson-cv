@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7D replay provenance and event contract hardening
+
+- fix: the classifier configuration is now part of run identity. An explicit,
+  JSON-serialisable descriptor (`{"kind":"injected_test_double","threshold":…}`
+  or `{"kind":"actual_smallcnn","weight_sha256":…,"device":…}`) is embedded in
+  the fingerprint and report; undescribable classifiers are marked
+  `{"opaque": true}` with `reproducible: false` instead of guessing. Scripted
+  `--threshold` changes now change `run_id` and every `event_id`.
+- fix: reports and events use portable image references — `image_id` (frame
+  ordinal + content SHA prefix) and `image_ref` (manifest-relative label) —
+  instead of absolute paths; error entries identify frames the same way.
+  Identical inputs in different directories now produce byte-identical reports
+  and JSONL.
+- fix: `classifier_invocations` counts actual classifier-callable entries via a
+  wrapper (calls that raise are counted; B2 signal/preprocessing failures are
+  not, and are categorised `b2_processing`/`b2_observe`).
+- fix: a frame is counted at most once in `frames_failed`, its `failed` field
+  now includes preview failures, and `frames_not_attempted` makes partial-run
+  accounting explicit (`expected = processed + failed + not_attempted`).
+- fix: empty/invalid manifests, invalid entries, missing files, invalid ROI and
+  non-positive stride exit 2, while runtime failures keep PARTIAL/FAILED
+  reports and exit 1; `ImageSequenceError` and `OSError` are no longer
+  misrouted to the generic runtime branch.
+- feat: `events.validate_event()` / `validate_event_sequence()` validate schema
+  v1 explicitly (exact fields, version, event types, strict integer classes,
+  initialization/reason agreement, monotonic indices, unique ids, single run
+  identity, no timestamps).
+- test: +61 host cases (event schema 36, provenance/accounting/exit codes 25);
+  full gate 769 passed.
+- evidence: `reports/consolidation/phase47d_*` — cross-directory byte
+  identity, threshold-sensitive identity, real-SmallCNN run, corrupted-frame
+  PARTIAL run. Device verification NOT RUN — intentionally host-only.
+
 ## 2026-11-27 — Phase 4.7C per-slot state and structured events
 
 - fix: `run_image_replay()` now tags every report with an execution status.

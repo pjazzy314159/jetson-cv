@@ -63,9 +63,10 @@ Single canonical plan. Historical thesis plans are superseded (see
   smoke only.
 - [ ] Live runtime frame acquisition + stable buffering — acquisition and
   bounded (capacity-1) handoff implemented and Nano-verified in Phase 4.7A
-  (`AcquisitionWorker` + `LatestFrameMailbox`); the crop→B2 consumer loop is
-  implemented host-side for image sequences in Phase 4.7B, live CSI wiring
-  still pending.
+  (`AcquisitionWorker` + `LatestFrameMailbox`); the crop→cadence→B2→classifier
+  →state→events chain is implemented and host-verified for image sequences
+  (Phases 4.7B–4.7D). What remains pending is wiring that consumer chain to the
+  live CSI acquisition path.
 - [x] Phase 4.7A continuous CSI runtime + bounded frame handoff
   (`runtime/mailbox.py`, `runtime/live.py`, `tools/csi_live_smoke.py`):
   single-slot thread-safe handoff with overwrite accounting, single-use
@@ -86,8 +87,18 @@ Single canonical plan. Historical thesis plans are superseded (see
   successful classifications only, schema-v1 events with deterministic
   `run_id`/`event_id` from content hashes, JSONL export, and replay
   `COMPLETE`/`PARTIAL`/`FAILED` status with distinct counters and exit codes
-  (a corrupt frame mid-manifest now exits 1 instead of silently 0). 50 host
-  tests; device verification NOT RUN (host-only).
+  (a corrupt frame mid-manifest now exits 1 instead of silently 0). Device
+  verification NOT RUN (host-only). Superseded in format by 4.7D below.
+- [x] Phase 4.7D replay provenance + event contract hardening
+  (`runtime/events.py`, `runtime/image_replay.py`, `tools/image_replay.py`):
+  classifier descriptor (kind + threshold / weight SHA + device, opaque when
+  undescribable) now feeds run identity; portable `image_id`/`image_ref`
+  references replace absolute paths; `classifier_invocations` counts real
+  callable entries; `frames_failed` counts each frame at most once with
+  `frames_not_attempted` making partial runs explicit; empty/invalid manifests
+  and missing files exit 2; `validate_event`/`validate_event_sequence` check
+  schema v1 explicitly. Host only; identical inputs in different directories
+  give byte-identical reports and JSONL.
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).

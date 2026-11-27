@@ -369,7 +369,7 @@ Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
 sequence exists on the host**, so this validates the pipeline shape, not
 real-scene recognition; device verification was intentionally not run.
 
-## 4e. Slot state and structured events (Phase 4.7C)
+## 4e. Slot state and structured events (Phase 4.7C, hardened in 4.7D)
 
 Four things are deliberately kept apart:
 
@@ -401,26 +401,60 @@ Deterministic identity:
 
 - `run_fingerprint` = SHA-256 over canonical JSON of the ordered **image content
   hashes**, the normalized ROI configuration, the stride, the frozen B2
-  configuration, the classifier kind, and the SmallCNN weight SHA when the real
-  model is used. Absolute paths are excluded, so identical content in another
-  directory yields the same identity.
+  configuration, and the **classifier descriptor**. Absolute paths are excluded,
+  so identical content in another directory yields the same identity.
+- The classifier descriptor records every behaviour-affecting parameter:
+  `{"kind":"injected_test_double","threshold":127.5}` or
+  `{"kind":"actual_smallcnn","weight_sha256":"…","device":"cpu"}`. A classifier
+  whose configuration cannot be described is recorded as
+  `{"kind":…,"opaque":true}` and the report says `reproducible: false`; settings
+  are never guessed.
 - `run_id` = `run-` + fingerprint prefix; `event_id` = `evt-` + SHA-256 of
   `run_id|event_index|frame|slot|type`. No clocks, no random UUIDs.
+- Images are referenced portably: `image_id` = ordinal + content-SHA prefix
+  (e.g. `f0000-1a2b3c4d5e6f`) and `image_ref` = the manifest-relative label
+  (`frames/frame_000.png`). Absolute local paths and usernames never appear in
+  deterministic fields; error entries also identify the frame by index/`image_id`.
+  A label alone is never the identity, so identical basenames in different
+  directories stay distinct.
 - Events are emitted in (frame ascending, ROI slot order) sequence with a
   monotonic `event_index`; `--events-out` writes canonical JSONL that matches
   the report's `events` array line for line.
+- Schema v1 is validated explicitly by `events.validate_event()` and
+  `events.validate_event_sequence()`: exact field set, schema version 1, the
+  three event types, strict integer classes (0/1, booleans rejected),
+  `previous_class` null only for initialization, reason/type agreement,
+  monotonic indices, unique ids, one run identity, and no timestamp fields.
 
 Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
 observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame
-could not be read), invalid arguments/inputs (2). Counters keep
-`frames_expected/processed/failed` and
-`observations_due/succeeded/failed` plus `classifier_invocations`; failed
-observations are never counted as successes, and a PARTIAL report is still
-written so earlier work is preserved.
+could not be read), invalid arguments/inputs (2: empty or malformed manifest,
+invalid entries, missing files, invalid ROI, non-positive stride).
 
-Evidence: `reports/consolidation/phase47c_slot_events.md` (synthetic input; two
-identical runs byte-identical; a corrupted middle frame gives PARTIAL/exit 1
-while keeping prior observations).
+Counter semantics (each frame is counted at most once in `frames_failed`):
+
+- `frames_expected`: manifest entries;
+- `frames_processed`: frames decoded and processed (their observations and
+  events are recorded even if the frame later fails);
+- `frames_failed`: entries that were attempted but failed — decode failure, an
+  in-frame observation failure, or a preview failure;
+- `frames_not_attempted`: `expected − processed − failed` (the tail after an
+  early stop);
+- `observations_due / succeeded / failed`: due slots versus completed
+  observations; a failed observation is never counted as successful;
+- `classifier_invocations`: incremented by a wrapper immediately before the
+  classifier callable runs, so calls that raise are counted while B2 signal or
+  preprocessing failures (which never reach the callable) are not. Those are
+  reported as category `b2_processing` / stage `b2_observe`, distinct from
+  `classifier` errors.
+
+A PARTIAL report is still written so earlier successful observations, states and
+events are preserved.
+
+Evidence: `reports/consolidation/phase47c_slot_events.md` (historical format) and
+`reports/consolidation/phase47d_replay_provenance.md` (portable format,
+byte-identical reports across directories, threshold-sensitive run identity,
+real-SmallCNN run, partial run).
 
 ## 5. B2 per-slot controller (Phase 4.2)
 
