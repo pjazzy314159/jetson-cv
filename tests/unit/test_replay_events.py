@@ -119,30 +119,36 @@ def corrupt(path):
 def test_event_has_schema_v1_fields():
     identity = {"run_fingerprint": "f" * 64, "run_id": "run-ffffffffffffffff"}
     event = make_event(identity["run_id"], identity["run_fingerprint"], 0, 3,
-                       "frames/frame_003.png", "A1", "slot_state_changed",
-                       0, 1, "change", 2, CLASSIFIER_TEST_DOUBLE)
+                       "f0003-0123456789ab", "frames/frame_003.png", "A1",
+                       "slot_state_changed", 0, 1, "change", 2,
+                       CLASSIFIER_TEST_DOUBLE)
     assert event["event_schema_version"] == EVENT_SCHEMA_VERSION == 1
     for key in ("event_id", "run_id", "run_fingerprint", "event_index",
-                "frame_index", "image", "slot_id", "event_type",
-                "previous_class", "current_class", "b2_reason",
+                "frame_index", "image_id", "image_ref", "slot_id",
+                "event_type", "previous_class", "current_class", "b2_reason",
                 "b2_observation_index", "classifier_kind"):
         assert key in event
     assert event["previous_class"] == 0 and event["current_class"] == 1
     assert isinstance(event["previous_class"], int)
-    # No invented capture timestamps anywhere in the record.
+    # Portable reference only: no absolute path, no capture timestamp.
+    assert event["image_ref"] == "frames/frame_003.png"
+    assert ":" not in event["image_ref"].replace("::", "")
     assert "timestamp" not in canonical_json(event)
 
 
 def test_event_ids_are_deterministic_and_distinct():
-    first = make_event("run-1", "fp", 0, 0, "a.png", "A1",
-                       "slot_state_initialized", None, 1, "first_observation",
-                       0, CLASSIFIER_TEST_DOUBLE)
-    same = make_event("run-1", "fp", 0, 0, "a.png", "A1",
-                      "slot_state_initialized", None, 1, "first_observation",
-                      0, CLASSIFIER_TEST_DOUBLE)
-    other = make_event("run-1", "fp", 1, 0, "a.png", "A2",
-                       "slot_state_initialized", None, 0, "first_observation",
-                       0, CLASSIFIER_TEST_DOUBLE)
+    first = make_event("run-1", "fp", 0, 0, "f0000-aaaaaaaaaaaa",
+                       "frames/a.png", "A1", "slot_state_initialized",
+                       None, 1, "first_observation", 0,
+                       CLASSIFIER_TEST_DOUBLE)
+    same = make_event("run-1", "fp", 0, 0, "f0000-aaaaaaaaaaaa",
+                      "frames/a.png", "A1", "slot_state_initialized",
+                      None, 1, "first_observation", 0,
+                      CLASSIFIER_TEST_DOUBLE)
+    other = make_event("run-1", "fp", 1, 0, "f0000-aaaaaaaaaaaa",
+                       "frames/a.png", "A2", "slot_state_initialized",
+                       None, 0, "first_observation", 0,
+                       CLASSIFIER_TEST_DOUBLE)
     assert first == same
     assert first["event_id"] != other["event_id"]
 

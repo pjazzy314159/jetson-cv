@@ -32,10 +32,15 @@ _SRC = os.path.join(_REPO_ROOT, "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from jetson_cv.runtime.events import STATUS_COMPLETE, write_jsonl  # noqa: E402
+from jetson_cv.runtime.events import (  # noqa: E402
+    build_classifier_descriptor,
+    write_jsonl,
+)
+from jetson_cv.runtime.frame_source import FrameReadError  # noqa: E402
 from jetson_cv.runtime.image_replay import (  # noqa: E402
     CLASSIFIER_ACTUAL,
     CLASSIFIER_TEST_DOUBLE,
+    ImageSequenceError,
     MeanIntensityTestClassifier,
     replay_exit_code,
     run_image_replay,
@@ -71,27 +76,45 @@ def build_parser():
 
 
 def load_manifest(path):
+    """Return ``(resolved_paths, portable_labels)`` from a manifest file.
+
+    ``portable_labels`` are the manifest entries exactly as authored (usually
+    relative), so reports and events never contain absolute local paths.
+    """
     with open(path, "r", encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, list):
         raise ValueError("manifest must be a JSON array of image paths")
+    if not data:
+        raise ValueError("manifest is empty: at least one image path is required")
     base = os.path.dirname(os.path.abspath(path))
     resolved = []
-    for entry in data:
+    labels = []
+    for index, entry in enumerate(data):
         if not isinstance(entry, str) or not entry.strip():
-            raise ValueError("manifest entries must be non-empty strings")
-        resolved.append(entry if os.path.isabs(entry) else os.path.join(base, entry))
-    return resolved
+            raise ValueError(
+                "manifest entry %d must be a non-empty string" % (index,)
+            )
+        labels.append(entry)
+        resolved.append(entry if os.path.isabs(entry)
+                        else os.path.join(base, entry))
+    return resolved, labels
 
 
 def build_classifier(args):
-    """Return ``(classifier, kind, weight_sha256)``.
+    """Return ``(classifier, kind, descriptor)`` for the replay.
 
     The real model is used only when weights verify; otherwise the
-    deterministic test double is returned and labelled as such.
+    deterministic test double is returned, and every behaviour-affecting
+    parameter is recorded in the descriptor that feeds run identity.
     """
     if not args.weights:
-        return MeanIntensityTestClassifier(args.threshold), CLASSIFIER_TEST_DOUBLE, None
+        classifier = MeanIntensityTestClassifier(args.threshold)
+        descriptor = build_classifier_descriptor(
+            CLASSIFIER_TEST_DOUBLE, classifier=classifier,
+            threshold=args.threshold,
+        )
+        return classifier, CLASSIFIER_TEST_DOUBLE, descriptor
     if not args.weights_sha256:
         raise ValueError("--weights requires --weights-sha256")
     from jetson_cv.runtime.smallcnn import load_smallcnn_classifier
@@ -99,7 +122,11 @@ def build_classifier(args):
     classifier = load_smallcnn_classifier(
         args.weights, args.weights_sha256, device=args.device
     )
-    return classifier, CLASSIFIER_ACTUAL, args.weights_sha256.lower()
+    descriptor = build_classifier_descriptor(
+        CLASSIFIER_ACTUAL, weight_sha256=args.weights_sha256,
+        device=args.device,
+    )
+    return classifier, CLASSIFIER_ACTUAL, descriptor
 
 
 def make_preview_writer(directory):
@@ -139,17 +166,24 @@ def main(argv=None):
     try:
         if args.stride <= 0:
             raise ValueError("--stride must be a positive integer")
-        paths = load_manifest(args.manifest)
+        paths, labels = load_manifest(args.manifest)
         roi = load_roi_config(args.roi)
-        classifier, kind, weight_sha256 = build_classifier(args)
+        classifier, kind, descriptor = build_classifier(args)
         report = run_image_replay(
             paths, roi, classifier,
             stride=args.stride,
             classifier_kind=kind,
             preview_writer=make_preview_writer(args.preview_dir),
-            weight_sha256=weight_sha256,
+            image_labels=labels,
+            classifier_descriptor=descriptor,
         )
-    except (ValueError, ROIConfigError, OSError) as exc:
+    except FrameReadError:
+        # A read failure during setup is a runtime execution failure, not an
+        # input-validation error (it should not be reported as exit 2).
+        sys.stderr.write("error: replay could not start\n")
+        return 1
+    except (ValueError, ROIConfigError, OSError, ImageSequenceError) as exc:
+        # Manifest shape/entries, ROI, stride, missing files: input errors.
         sys.stderr.write("error: %s\n" % (exc,))
         return 2
     except Exception as exc:  # runtime failure before any result exists

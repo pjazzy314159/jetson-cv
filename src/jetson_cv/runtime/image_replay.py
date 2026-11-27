@@ -46,6 +46,7 @@ from .cadence import (
 )
 from .cropping import CropGeometryError, roi_to_classifier_crop, slot_pixel_bounds
 from .events import (
+    ERROR_B2_PROCESSING,
     ERROR_CLASSIFIER,
     ERROR_CROP_GEOMETRY,
     ERROR_FRAME_READ,
@@ -53,9 +54,12 @@ from .events import (
     STATUS_COMPLETE,
     STATUS_FAILED,
     STATUS_PARTIAL,
+    build_classifier_descriptor,
     compute_run_identity,
+    descriptor_is_reproducible,
     event_counts,
     file_sha256,
+    image_id as make_image_id,
     make_event,
 )
 from .frame_source import (
@@ -91,7 +95,7 @@ class ImageSequenceFrameSource(FrameSource):
     is ``None`` because a still image carries no capture instant.
     """
 
-    def __init__(self, paths, clock=None):
+    def __init__(self, paths, clock=None, labels=None):
         FrameSource.__init__(self, clock=clock)
         if isinstance(paths, (str, bytes)) or paths is None:
             raise ImageSequenceError(
@@ -112,7 +116,20 @@ class ImageSequenceFrameSource(FrameSource):
                     % (index, path)
                 )
             cleaned.append(path)
+        if labels is not None:
+            labels = list(labels)
+            if len(labels) != len(cleaned):
+                raise ImageSequenceError(
+                    "labels length %d does not match manifest length %d"
+                    % (len(labels), len(cleaned))
+                )
+            for index, label in enumerate(labels):
+                if not isinstance(label, str) or not label.strip():
+                    raise ImageSequenceError(
+                        "manifest label %d must be a non-empty string" % (index,)
+                    )
         self._paths = tuple(cleaned)
+        self._labels = tuple(labels) if labels is not None else None
         self._position = 0
         self._frame_size = None
         self._cv2 = None
@@ -120,6 +137,19 @@ class ImageSequenceFrameSource(FrameSource):
     @property
     def manifest(self):
         return self._paths
+
+    def label(self, index):
+        """Return the portable manifest-relative reference for ``index``.
+
+        This is a *label only* (usually the manifest entry as authored). Frame
+        identity in reports is ``image_id`` (ordinal + content hash), so two
+        files sharing a basename in different directories stay distinct.
+        """
+        if 0 <= index < len(self._paths):
+            if self._labels is not None:
+                return self._labels[index]
+            return os.path.basename(self._paths[index])
+        return "frame_%04d" % (index,)
 
     def __len__(self):
         return len(self._paths)
@@ -151,15 +181,18 @@ class ImageSequenceFrameSource(FrameSource):
         path = self._paths[self._position]
         image = self._cv2.imread(path, self._cv2.IMREAD_COLOR)
         if image is None:
+            # The message must not embed a machine-specific path: reports and
+            # events refer to frames by ordinal and content-hash identity.
             raise ImageReadError(
                 "could not decode image %r at sequence position %d"
-                % (path, self._position)
+                % (self.label(self._position), self._position)
             )
         try:
             image = validate_frame_image(image)
         except FrameValidationError as exc:
             raise ImageReadError(
-                "image %r is not a valid BGR frame: %s" % (path, exc)
+                "image %r is not a valid BGR frame: %s"
+                % (self.label(self._position), exc)
             )
         size = (int(image.shape[1]), int(image.shape[0]))
         if self._frame_size is None:
@@ -167,7 +200,8 @@ class ImageSequenceFrameSource(FrameSource):
         elif size != self._frame_size:
             raise ImageReadError(
                 "image %r is %dx%d but the sequence started at %dx%d"
-                % (path, size[0], size[1], self._frame_size[0], self._frame_size[1])
+                % (self.label(self._position), size[0], size[1],
+                   self._frame_size[0], self._frame_size[1])
             )
         frame = Frame(self._position, image, self._capture_time(), None)
         self._position += 1
@@ -194,6 +228,25 @@ class MeanIntensityTestClassifier(object):
             self.threshold) else 0
 
 
+class CountingClassifierWrapper(object):
+    """Count *actual* classifier-callable entries and delegate.
+
+    ``calls`` increments immediately before the wrapped callable runs, so a
+    callable that raises after entry is still counted, while B2 signal or
+    preprocessing failures (which never reach the callable) are not.
+    """
+
+    def __init__(self, classifier):
+        if not callable(classifier):
+            raise ValueError("classifier must be callable")
+        self._classifier = classifier
+        self.calls = 0
+
+    def __call__(self, crop):
+        self.calls += 1
+        return self._classifier(crop)
+
+
 def _require_roi_config(roi_config):
     if isinstance(roi_config, ROIConfig):
         return roi_config
@@ -202,6 +255,7 @@ def _require_roi_config(roi_config):
     raise ImageSequenceError(
         "roi_config must be a parsed ROIConfig or a schema v1 dict"
     )
+
 
 
 def run_image_replay(
@@ -213,6 +267,9 @@ def run_image_replay(
     clock=None,
     preview_writer=None,
     weight_sha256=None,
+    image_labels=None,
+    classifier_descriptor=None,
+    classifier_device=None,
 ):
     """Replay an ordered image manifest through ROI -> B2 -> classifier.
 
@@ -228,9 +285,14 @@ def run_image_replay(
     Raises for invalid input configuration (bad ROI, stride, classifier kind,
     mismatched frame size); those are input errors, not execution statuses.
 
-    Slot state comes from :class:`~jetson_cv.runtime.state.SlotStateManager`
-    and is fed only by successful classifier outcomes; structured events are
-    appended in (frame ascending, ROI slot order) sequence.
+    Report and event image references are portable: ``image_id`` is the frame
+    ordinal plus a content SHA-256 prefix, and ``image_ref`` is the
+    manifest-relative label (``image_labels`` when supplied). Absolute
+    filesystem paths never appear in deterministic fields.
+
+    The classifier descriptor (kind + behaviour-affecting parameters) is an
+    explicit input to ``run_fingerprint``; an un-describable classifier is
+    marked opaque and the run is reported as non-reproducible.
     """
     if classifier_kind not in (CLASSIFIER_ACTUAL, CLASSIFIER_TEST_DOUBLE):
         raise ImageSequenceError(
@@ -248,20 +310,30 @@ def run_image_replay(
     from .state import SlotStateManager
 
     config = _require_roi_config(roi_config)
-    source = ImageSequenceFrameSource(paths, clock=clock)
+    source = ImageSequenceFrameSource(paths, clock=clock, labels=image_labels)
     cadence = ObservationCadence(MODE_FRAME_STRIDE, stride=stride)
     sampler = ObservationCadenceSampler(cadence, list(config.slot_ids))
+
+    descriptor = classifier_descriptor
+    if descriptor is None:
+        descriptor = build_classifier_descriptor(
+            classifier_kind, classifier=classifier,
+            weight_sha256=weight_sha256, device=classifier_device,
+        )
+    descriptor = dict(descriptor)
+
+    counting = CountingClassifierWrapper(classifier)
     controllers = {
-        slot.slot_id: B2SlotController(slot.slot_id, classifier)
+        slot.slot_id: B2SlotController(slot.slot_id, counting)
         for slot in config.slots
     }
     states = SlotStateManager(list(config.slot_ids))
 
     b2_config = B2Config()
+    digests = [file_sha256(path) for path in source.manifest]
     identity = compute_run_identity(
-        [file_sha256(path) for path in source.manifest],
-        config, stride, b2_config.threshold, b2_config.audit_interval,
-        classifier_kind, weight_sha256,
+        digests, config, stride, b2_config.threshold, b2_config.audit_interval,
+        classifier_descriptor=descriptor,
     )
     run_id = identity["run_id"]
     fingerprint = identity["run_fingerprint"]
@@ -273,6 +345,7 @@ def run_image_replay(
         "frames_expected": len(source.manifest),
         "frames_processed": 0,
         "frames_failed": 0,
+        "frames_not_attempted": 0,
         "observations_due": 0,
         "observations_succeeded": 0,
         "observations_failed": 0,
@@ -287,10 +360,12 @@ def run_image_replay(
                 frame = source.read()
             except FrameReadError as exc:
                 sampler.note_failed_read()
-                counters["frames_failed"] += 1
                 broke_early = True
+                # The manifest entry was attempted and failed to decode.
+                counters["frames_failed"] += 1
                 errors.append({
                     "category": ERROR_FRAME_READ,
+                    "stage": "frame_read",
                     "frame_index": len(frames_out),
                     "error": "%s: %s" % (ERROR_FRAME_READ, exc),
                 })
@@ -305,10 +380,14 @@ def run_image_replay(
                         "image size %dx%d does not match ROI reference %dx%d"
                         % (size[0], size[1], config.width, config.height)
                     )
+
+            frame_image_id = make_image_id(frame.index, digests[frame.index])
+            frame_image_ref = source.label(frame.index)
             due = sampler.observations_for(frame)
             counters["observations_due"] += len(due)
             observations = []
             frame_failed = False
+
             for slot_id in due:
                 slot = config.slot(slot_id)
                 observation = {
@@ -321,34 +400,45 @@ def run_image_replay(
                 except CropGeometryError as exc:
                     frame_failed = True
                     counters["observations_failed"] += 1
-                    observation["error"] = "%s: %s" % (
-                        ERROR_CROP_GEOMETRY, exc)
+                    observation["error"] = "%s: %s" % (ERROR_CROP_GEOMETRY, exc)
                     errors.append({
                         "category": ERROR_CROP_GEOMETRY,
+                        "stage": "crop",
                         "frame_index": int(frame.index),
+                        "image_id": frame_image_id,
+                        "image_ref": frame_image_ref,
                         "slot_id": slot_id,
                         "error": observation["error"],
                     })
                     observations.append(observation)
                     continue
+
+                calls_before = counting.calls
                 try:
                     result = controllers[slot_id].observe(crop)
                 except Exception as exc:
+                    entered_classifier = counting.calls > calls_before
                     frame_failed = True
                     counters["observations_failed"] += 1
-                    counters["classifier_invocations"] += 1
+                    category = (
+                        ERROR_CLASSIFIER if entered_classifier
+                        else ERROR_B2_PROCESSING
+                    )
+                    stage = "classifier" if entered_classifier else "b2_observe"
                     observation["error"] = "%s: %s: %s" % (
-                        ERROR_CLASSIFIER, type(exc).__name__, exc)
+                        category, type(exc).__name__, exc)
                     errors.append({
-                        "category": ERROR_CLASSIFIER,
+                        "category": category,
+                        "stage": stage,
                         "frame_index": int(frame.index),
+                        "image_id": frame_image_id,
+                        "image_ref": frame_image_ref,
                         "slot_id": slot_id,
                         "error": observation["error"],
                     })
                     observations.append(observation)
                     continue
-                if result.invoked:
-                    counters["classifier_invocations"] += 1
+
                 observation.update({
                     "roi_bounds": [int(v) for v in bounds],
                     "crop_size": [int(crop.shape[1]), int(crop.shape[0])],
@@ -371,33 +461,47 @@ def run_image_replay(
                     )
                     events.append(make_event(
                         run_id, fingerprint, len(events), frame.index,
-                        source.manifest[frame.index], slot_id,
+                        frame_image_id, frame_image_ref, slot_id,
                         transition.event_type, transition.previous,
                         transition.current, result.reason,
                         result.observation_index, classifier_kind,
                     ))
+
+            if preview_writer is not None:
+                try:
+                    preview_writer(frame, config, observations)
+                except Exception as exc:
+                    frame_failed = True
+                    errors.append({
+                        "category": ERROR_PREVIEW,
+                        "stage": "preview",
+                        "frame_index": int(frame.index),
+                        "image_id": frame_image_id,
+                        "image_ref": frame_image_ref,
+                        "error": "%s: %s: %s" % (
+                            ERROR_PREVIEW, type(exc).__name__, exc),
+                    })
+
             frames_out.append({
                 "frame_index": int(frame.index),
-                "path": source.manifest[frame.index],
+                "image_id": frame_image_id,
+                "image_ref": frame_image_ref,
                 "observations": observations,
                 "failed": bool(frame_failed),
             })
             counters["frames_processed"] += 1
             if frame_failed:
                 counters["frames_failed"] += 1
-            if preview_writer is not None:
-                try:
-                    preview_writer(frame, config, observations)
-                except Exception as exc:
-                    counters["frames_failed"] += 1
-                    errors.append({
-                        "category": ERROR_PREVIEW,
-                        "frame_index": int(frame.index),
-                        "error": "%s: %s: %s" % (
-                            ERROR_PREVIEW, type(exc).__name__, exc),
-                    })
     finally:
         source.close()
+
+    counters["classifier_invocations"] = counting.calls
+    counters["frames_not_attempted"] = max(
+        0,
+        counters["frames_expected"]
+        - counters["frames_processed"]
+        - counters["frames_failed"],
+    )
 
     if (counters["frames_processed"] == 0
             and counters["observations_succeeded"] == 0 and errors):
@@ -415,6 +519,8 @@ def run_image_replay(
     return {
         "configuration": {
             "classifier_kind": classifier_kind,
+            "classifier_descriptor": descriptor,
+            "reproducible": descriptor_is_reproducible(descriptor),
             "stride": stride,
             "cadence_mode": cadence.mode,
             "frames_in_manifest": len(source.manifest),
@@ -422,10 +528,10 @@ def run_image_replay(
             "frame_size": None if seen_size is None else list(seen_size),
             "b2_threshold": b2_config.threshold,
             "b2_audit_interval": b2_config.audit_interval,
-            "weight_sha256": weight_sha256,
         },
         "run_id": run_id,
         "run_fingerprint": fingerprint,
+        "provenance": identity["provenance"],
         "status": status,
         "frames": frames_out,
         "events": events,
@@ -436,6 +542,7 @@ def run_image_replay(
             "frames_expected": counters["frames_expected"],
             "frames_processed": counters["frames_processed"],
             "frames_failed": counters["frames_failed"],
+            "frames_not_attempted": counters["frames_not_attempted"],
             "observations_due": counters["observations_due"],
             "observations_succeeded": counters["observations_succeeded"],
             "observations_failed": counters["observations_failed"],
