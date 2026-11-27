@@ -34,6 +34,7 @@ if _SRC not in sys.path:
 
 from jetson_cv.runtime.events import (  # noqa: E402
     build_classifier_descriptor,
+    portable_image_ref,
     write_jsonl,
 )
 from jetson_cv.runtime.frame_source import FrameReadError  # noqa: E402
@@ -95,7 +96,9 @@ def load_manifest(path):
             raise ValueError(
                 "manifest entry %d must be a non-empty string" % (index,)
             )
-        labels.append(entry)
+        # Absolute entries are allowed as *inputs* but never become labels:
+        # they are replaced by a portable ordinal + basename reference.
+        labels.append(portable_image_ref(entry, index))
         resolved.append(entry if os.path.isabs(entry)
                         else os.path.join(base, entry))
     return resolved, labels

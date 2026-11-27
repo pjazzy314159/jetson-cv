@@ -13,17 +13,25 @@ from jetson_cv.runtime.events import (
     validate_event_sequence,
 )
 
-RUN_ID = "run-0123456789abcdef"
+RUN_ID = "run-aaaaaaaaaaaaaaaa"
 FINGERPRINT = "a" * 64
 
 
-def base_event(**overrides):
+def base_event(event_index=0, frame_index=0, image_id_value="f0000-aaaaaaaaaaaa",
+               image_ref="frames/f0.png", slot_id="A1",
+               event_type="slot_state_initialized", previous_class=None,
+               current_class=1, b2_reason="first_observation",
+               b2_observation_index=0, classifier_kind="injected_test_double",
+               run_id=None, run_fingerprint=None, **extra):
+    """Build a valid event; ``**extra`` overrides fields after construction."""
     event = make_event(
-        RUN_ID, FINGERPRINT, 0, 0, "f0000-aaaaaaaaaaaa", "frames/f0.png",
-        "A1", "slot_state_initialized", None, 1, "first_observation", 0,
-        "injected_test_double",
+        RUN_ID if run_id is None else run_id,
+        FINGERPRINT if run_fingerprint is None else run_fingerprint,
+        event_index, frame_index, image_id_value, image_ref, slot_id,
+        event_type, previous_class, current_class, b2_reason,
+        b2_observation_index, classifier_kind,
     )
-    event.update(overrides)
+    event.update(extra)
     return event
 
 
@@ -126,15 +134,18 @@ def test_confirmed_requires_same_class():
 @pytest.mark.parametrize("key", ["event_id", "run_id", "slot_id", "image_id",
                                  "image_ref", "classifier_kind"])
 def test_provenance_strings_must_be_non_empty(key):
-    problems = event_problems(base_event(**{key: ""}))
-    assert any(key in p for p in problems)
-    problems = event_problems(base_event(**{key: "   "}))
-    assert any(key in p for p in problems)
+    for bad in ("", "   "):
+        event = base_event()
+        event[key] = bad
+        problems = event_problems(event)
+        assert any(key in p for p in problems), (key, bad)
 
 
 def test_run_fingerprint_must_be_a_hex_digest():
     for bad in ("short", "z" * 64, 123, None):
-        problems = event_problems(base_event(run_fingerprint=bad))
+        event = base_event()
+        event["run_fingerprint"] = bad
+        problems = event_problems(event)
         assert any("run_fingerprint" in p for p in problems), bad
 
 
@@ -142,7 +153,9 @@ def test_run_fingerprint_must_be_a_hex_digest():
                                  "b2_observation_index"])
 def test_indices_must_be_non_negative_integers(key):
     for bad in (-1, 1.5, "1", True, None):
-        problems = event_problems(base_event(**{key: bad}))
+        event = base_event()
+        event[key] = bad
+        problems = event_problems(event)
         assert any(key in p for p in problems), (key, bad)
 
 
@@ -187,7 +200,7 @@ def test_event_indices_must_increase():
     events[2] = dict(events[2], event_index=1)
     with pytest.raises(EventSchemaError) as exc_info:
         validate_event_sequence(events)
-    assert any("event_index must increase" in p for p in exc_info.value.problems)
+    assert any("contiguous" in p for p in exc_info.value.problems)
 
 
 def test_mixed_run_identity_is_rejected():

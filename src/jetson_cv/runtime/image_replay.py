@@ -61,6 +61,9 @@ from .events import (
     file_sha256,
     image_id as make_image_id,
     make_event,
+    portable_image_ref,
+    sanitize_image_ref,
+    validate_classifier_descriptor,
 )
 from .frame_source import (
     Frame,
@@ -123,13 +126,23 @@ class ImageSequenceFrameSource(FrameSource):
                     "labels length %d does not match manifest length %d"
                     % (len(labels), len(cleaned))
                 )
+            portable = []
             for index, label in enumerate(labels):
-                if not isinstance(label, str) or not label.strip():
+                normalized = sanitize_image_ref(label)
+                if normalized is None:
                     raise ImageSequenceError(
-                        "manifest label %d must be a non-empty string" % (index,)
+                        "image label %d (%r) is not a portable relative "
+                        "reference" % (index, label)
                     )
+                portable.append(normalized)
+            labels = portable
+        else:
+            # Derive portable labels: a relative entry is kept as authored,
+            # anything absolute becomes ordinal + sanitized basename.
+            labels = [portable_image_ref(entry, index)
+                      for index, entry in enumerate(cleaned)]
         self._paths = tuple(cleaned)
-        self._labels = tuple(labels) if labels is not None else None
+        self._labels = tuple(labels)
         self._position = 0
         self._frame_size = None
         self._cv2 = None
@@ -146,9 +159,7 @@ class ImageSequenceFrameSource(FrameSource):
         files sharing a basename in different directories stay distinct.
         """
         if 0 <= index < len(self._paths):
-            if self._labels is not None:
-                return self._labels[index]
-            return os.path.basename(self._paths[index])
+            return self._labels[index]
         return "frame_%04d" % (index,)
 
     def __len__(self):
@@ -320,7 +331,9 @@ def run_image_replay(
             classifier_kind, classifier=classifier,
             weight_sha256=weight_sha256, device=classifier_device,
         )
-    descriptor = dict(descriptor)
+    descriptor = validate_classifier_descriptor(
+        descriptor, classifier_kind, classifier=classifier
+    )
 
     counting = CountingClassifierWrapper(classifier)
     controllers = {
@@ -343,6 +356,12 @@ def run_image_replay(
     errors = []
     counters = {
         "frames_expected": len(source.manifest),
+        # Attempted/decoded/processed/failed/not_attempted are documented in
+        # the module docstring and runtime contracts; the invariants are:
+        #   expected == attempted + not_attempted
+        #   attempted == processed + failed
+        "frames_attempted": 0,
+        "frames_decoded": 0,
         "frames_processed": 0,
         "frames_failed": 0,
         "frames_not_attempted": 0,
@@ -361,17 +380,35 @@ def run_image_replay(
             except FrameReadError as exc:
                 sampler.note_failed_read()
                 broke_early = True
-                # The manifest entry was attempted and failed to decode.
+                # The manifest entry was attempted and failed to decode: it is
+                # failed, never decoded and never processed. Keep a stable
+                # failed-frame record so it does not disappear from the report.
+                failed_index = counters["frames_attempted"]
+                counters["frames_attempted"] += 1
                 counters["frames_failed"] += 1
+                failed_image_id = make_image_id(failed_index, digests[failed_index])
+                failed_image_ref = source.label(failed_index)
                 errors.append({
                     "category": ERROR_FRAME_READ,
                     "stage": "frame_read",
-                    "frame_index": len(frames_out),
+                    "frame_index": failed_index,
+                    "image_id": failed_image_id,
+                    "image_ref": failed_image_ref,
                     "error": "%s: %s" % (ERROR_FRAME_READ, exc),
+                })
+                frames_out.append({
+                    "frame_index": failed_index,
+                    "image_id": failed_image_id,
+                    "image_ref": failed_image_ref,
+                    "observations": [],
+                    "failed": True,
+                    "error_category": ERROR_FRAME_READ,
                 })
                 break
             if frame is None:
                 break
+            counters["frames_attempted"] += 1
+            counters["frames_decoded"] += 1
             size = (frame.width, frame.height)
             if seen_size is None:
                 seen_size = size
@@ -489,22 +526,21 @@ def run_image_replay(
                 "observations": observations,
                 "failed": bool(frame_failed),
             })
-            counters["frames_processed"] += 1
             if frame_failed:
                 counters["frames_failed"] += 1
+            else:
+                counters["frames_processed"] += 1
     finally:
         source.close()
 
     counters["classifier_invocations"] = counting.calls
     counters["frames_not_attempted"] = max(
-        0,
-        counters["frames_expected"]
-        - counters["frames_processed"]
-        - counters["frames_failed"],
+        0, counters["frames_expected"] - counters["frames_attempted"]
     )
 
-    if (counters["frames_processed"] == 0
+    if (counters["frames_decoded"] == 0
             and counters["observations_succeeded"] == 0 and errors):
+        # Nothing usable came out of the manifest at all.
         status = STATUS_FAILED
     elif (broke_early or counters["frames_failed"]
           or counters["observations_failed"]):
@@ -540,6 +576,8 @@ def run_image_replay(
             "counters": counters,
             # Flat mirrors of the counters keep earlier reports working.
             "frames_expected": counters["frames_expected"],
+            "frames_attempted": counters["frames_attempted"],
+            "frames_decoded": counters["frames_decoded"],
             "frames_processed": counters["frames_processed"],
             "frames_failed": counters["frames_failed"],
             "frames_not_attempted": counters["frames_not_attempted"],

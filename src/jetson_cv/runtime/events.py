@@ -39,6 +39,8 @@ Python 3.6 compatible; stdlib only.
 import hashlib
 import io
 import json
+import math
+import re
 
 from .state import EVENT_CHANGED, EVENT_CONFIRMED, EVENT_INITIALIZED
 
@@ -80,6 +82,16 @@ EVENT_FIELDS = (
 CLASSIFIER_KIND_TEST_DOUBLE = "injected_test_double"
 CLASSIFIER_KIND_ACTUAL = "actual_smallcnn"
 
+#: ``image_id`` = frame ordinal + content-SHA prefix, e.g. ``f0003-1a2b3c4d5e6f``.
+IMAGE_ID_PATTERN = re.compile(r"^f[0-9]{4,}-[0-9a-f]{12}$")
+
+#: Portable reference: relative, POSIX separators, no drive/UNC/root/``..``.
+_DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
+_UNSAFE_REF_CHARS = re.compile(r"[\x00-\x1f]")
+_LABEL_SAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+SUPPORTED_DEVICES = ("cpu", "cuda")
+
 
 class EventSchemaError(ValueError):
     """Raised when an event (or event sequence) violates schema v1."""
@@ -112,12 +124,77 @@ def file_sha256(path):
 
 
 def image_id(frame_index, content_sha256):
-    """Return a portable image identifier: frame ordinal + content hash."""
+    """Return a portable image identifier: frame ordinal + content hash.
+
+    ``frame_index`` must be a non-negative integer (booleans rejected) and
+    ``content_sha256`` must be exactly 64 lowercase hexadecimal characters, so
+    the identifier format is ``f<ordinal>-<12 hex chars>``.
+    """
     if isinstance(frame_index, bool) or not isinstance(frame_index, int):
         raise ValueError("frame_index must be an integer")
-    if not isinstance(content_sha256, str) or len(content_sha256) < 12:
-        raise ValueError("content_sha256 must be a hex digest string")
+    if frame_index < 0:
+        raise ValueError("frame_index must be >= 0, got %r" % (frame_index,))
+    if not isinstance(content_sha256, str) or len(content_sha256) != 64:
+        raise ValueError("content_sha256 must be a 64-character hex digest")
+    if content_sha256 != content_sha256.lower():
+        raise ValueError("content_sha256 must be lowercase hexadecimal")
+    try:
+        int(content_sha256, 16)
+    except ValueError:
+        raise ValueError("content_sha256 must be hexadecimal")
     return "f%04d-%s" % (frame_index, content_sha256[:12])
+
+
+def sanitize_image_ref(label):
+    """Return a portable relative reference, or ``None`` when not portable.
+
+    A portable reference is relative, uses POSIX separators, and contains no
+    drive prefix, no leading slash/backslash (POSIX or UNC), no empty, ``.`` or
+    ``..`` component, and no control characters.
+    """
+    if not isinstance(label, str):
+        return None
+    text = label.strip().replace("\\", "/")
+    if not text:
+        return None
+    if _DRIVE_PATTERN.match(text):
+        return None
+    if text.startswith("/"):
+        return None
+    while text.startswith("./"):
+        text = text[2:]
+    if not text:
+        return None
+    if _UNSAFE_REF_CHARS.search(text):
+        return None
+    parts = text.split("/")
+    for part in parts:
+        if part in ("", ".", ".."):
+            return None
+    return text
+
+
+def portable_image_ref(entry, frame_index):
+    """Return a portable label for one manifest entry.
+
+    Portable relative entries are normalized and kept (they are the authored
+    provenance). Anything else — an absolute Windows/POSIX path, a UNC path, a
+    traversal label — is replaced by a stable label built from the frame
+    ordinal and a sanitized basename, so no drive, username or parent
+    directory can leak. ``image_id`` remains the identity.
+    """
+    clean = sanitize_image_ref(entry)
+    if clean is not None:
+        return clean
+    if isinstance(frame_index, bool) or not isinstance(frame_index, int):
+        raise ValueError("frame_index must be an integer")
+    text = entry if isinstance(entry, str) else ""
+    text = text.replace("\\", "/").rstrip("/")
+    base = text.split("/")[-1] if text else ""
+    base = _LABEL_SAFE_CHARS.sub("_", base).strip("._-")
+    if not base:
+        base = "image"
+    return "frame_%04d-%s" % (frame_index, base)
 
 
 def normalized_roi(config):
@@ -174,6 +251,102 @@ def build_classifier_descriptor(kind, classifier=None, threshold=None,
 def descriptor_is_reproducible(descriptor):
     """True when the descriptor fully identifies the classifier behaviour."""
     return not bool(descriptor.get("opaque"))
+
+
+_DESCRIPTOR_KEYS = {
+    CLASSIFIER_KIND_TEST_DOUBLE: frozenset(("kind", "threshold", "opaque")),
+    CLASSIFIER_KIND_ACTUAL: frozenset(("kind", "weight_sha256", "device",
+                                       "opaque")),
+}
+
+
+def _finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def validate_classifier_descriptor(descriptor, classifier_kind,
+                                   classifier=None):
+    """Validate a classifier descriptor against its kind (and object).
+
+    Returns a normalized copy. Raises :class:`ValueError` when the descriptor
+    is malformed, does not describe ``classifier_kind``, or contradicts the
+    object it claims to describe (for example a test-double threshold that
+    differs from the actual classifier's ``threshold``). Known parameters are
+    never silently replaced with guessed values.
+    """
+    if not isinstance(descriptor, dict):
+        raise ValueError("classifier descriptor must be an object")
+    try:
+        json.dumps(descriptor, sort_keys=True)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "classifier descriptor must be JSON-serialisable: %s" % (exc,)
+        )
+    kind = descriptor.get("kind")
+    if kind != classifier_kind:
+        raise ValueError(
+            "classifier descriptor kind %r does not match classifier_kind %r"
+            % (kind, classifier_kind)
+        )
+    allowed = _DESCRIPTOR_KEYS.get(kind)
+    if allowed is None:
+        raise ValueError("unknown classifier kind %r" % (kind,))
+    extra = sorted(set(descriptor) - allowed)
+    if extra:
+        raise ValueError("unknown classifier descriptor keys: %s"
+                         % (", ".join(extra),))
+
+    normalized = {"kind": kind}
+    opaque = descriptor.get("opaque", False)
+    if not isinstance(opaque, bool):
+        raise ValueError("classifier descriptor 'opaque' must be a boolean")
+    if opaque:
+        normalized["opaque"] = True
+        return normalized
+
+    if kind == CLASSIFIER_KIND_TEST_DOUBLE:
+        threshold = _finite_number(descriptor.get("threshold"))
+        if threshold is None:
+            raise ValueError(
+                "injected_test_double descriptor requires a finite threshold"
+            )
+        if classifier is not None:
+            actual = getattr(classifier, "threshold", None)
+            if actual is not None:
+                actual = _finite_number(actual)
+                if actual is None or actual != threshold:
+                    raise ValueError(
+                        "descriptor threshold %r does not match the classifier "
+                        "threshold %r" % (threshold, getattr(classifier,
+                                                             "threshold", None))
+                    )
+        normalized["threshold"] = threshold
+        return normalized
+
+    weight_sha256 = descriptor.get("weight_sha256")
+    if not _is_hex_digest(weight_sha256) or weight_sha256 != weight_sha256.lower():
+        raise ValueError(
+            "actual_smallcnn descriptor requires a lowercase 64-character "
+            "weight SHA-256"
+        )
+    device = descriptor.get("device")
+    if device is not None and device not in SUPPORTED_DEVICES:
+        raise ValueError(
+            "unsupported device %r (expected one of %s)"
+            % (device, ", ".join(SUPPORTED_DEVICES))
+        )
+    normalized["weight_sha256"] = weight_sha256
+    if device is not None:
+        normalized["device"] = device
+    return normalized
 
 
 def compute_run_identity(manifest_digests, roi_config, stride,
@@ -314,6 +487,49 @@ def event_problems(event):
     if not _is_hex_digest(event.get("run_fingerprint")):
         problems.append("run_fingerprint must be a 64-character hex digest")
 
+    run_id = event.get("run_id")
+    fingerprint = event.get("run_fingerprint")
+    if _is_non_empty_str(run_id) and _is_hex_digest(fingerprint):
+        if run_id != "run-" + fingerprint[:16]:
+            problems.append(
+                "run_id %r does not match run_fingerprint prefix" % (run_id,)
+            )
+
+    image_id_value = event.get("image_id")
+    if _is_non_empty_str(image_id_value):
+        if not IMAGE_ID_PATTERN.match(image_id_value):
+            problems.append(
+                "image_id %r must be 'f<ordinal>-<12 hex chars>'" % (image_id_value,)
+            )
+
+    image_ref_value = event.get("image_ref")
+    if _is_non_empty_str(image_ref_value):
+        if sanitize_image_ref(image_ref_value) != image_ref_value:
+            problems.append(
+                "image_ref %r is not a portable relative reference"
+                % (image_ref_value,)
+            )
+
+    index_value = event.get("event_index")
+    if _is_int(index_value) and _is_non_empty_str(run_id) and _is_int(
+            event.get("frame_index")) and _is_non_empty_str(
+                event.get("slot_id")) and _is_non_empty_str(
+                    event.get("event_type")):
+        expected_id = make_event(
+            run_id, fingerprint, index_value, event["frame_index"],
+            image_id_value, image_ref_value, event["slot_id"],
+            event["event_type"], event.get("previous_class"),
+            event.get("current_class"), event.get("b2_reason"),
+            event["b2_observation_index"] if _is_int(
+                event.get("b2_observation_index")) else 0,
+            event.get("classifier_kind"),
+        )["event_id"]
+        if event.get("event_id") != expected_id:
+            problems.append(
+                "event_id %r does not match its contents (expected %r)"
+                % (event.get("event_id"), expected_id)
+            )
+
     for key in ("event_index", "frame_index", "b2_observation_index"):
         value = event.get(key)
         if not _is_int(value) or value < 0:
@@ -369,8 +585,12 @@ def validate_event(event):
     return True
 
 
-def validate_event_sequence(events):
-    """Validate a sequence: unique ids, monotonic indices, one run identity."""
+def validate_event_sequence(events, slot_order=None):
+    """Validate a sequence: identity, contiguity, ordering, uniqueness.
+
+    ``slot_order`` optionally supplies the configured ROI slot order, enabling
+    the per-frame slot-order check.
+    """
     problems = []
     if isinstance(events, (str, bytes)) or events is None:
         raise EventSchemaError(["event sequence must be a list of events"])
@@ -378,9 +598,16 @@ def validate_event_sequence(events):
         items = list(events)
     except TypeError:
         raise EventSchemaError(["event sequence must be a list of events"])
+    if slot_order is not None:
+        slot_order = list(slot_order)
+        if len(set(slot_order)) != len(slot_order):
+            raise EventSchemaError(["slot_order must contain unique slot IDs"])
 
     seen_ids = set()
+    seen_positions = set()
     last_index = None
+    last_frame = None
+    last_slot_rank = None
     run_ids = set()
     fingerprints = set()
     for position, event in enumerate(items):
@@ -388,18 +615,61 @@ def validate_event_sequence(events):
             problems.append("event[%d]: %s" % (position, problem))
         if not isinstance(event, dict):
             continue
+
         event_id = event.get("event_id")
         if event_id in seen_ids:
             problems.append("event[%d]: duplicate event_id %r" % (position, event_id))
         seen_ids.add(event_id)
+
         index = event.get("event_index")
         if _is_int(index):
-            if last_index is not None and index <= last_index:
+            if last_index is None and index != 0:
                 problems.append(
-                    "event[%d]: event_index must increase, got %d after %d"
+                    "event[%d]: event_index must start at 0, got %d"
+                    % (position, index)
+                )
+            if last_index is not None and index != last_index + 1:
+                problems.append(
+                    "event[%d]: event_index must be contiguous, got %d after %d"
                     % (position, index, last_index)
                 )
             last_index = index
+
+        frame_index = event.get("frame_index")
+        if _is_int(frame_index):
+            if last_frame is not None and frame_index < last_frame:
+                problems.append(
+                    "event[%d]: frame_index must not decrease, got %d after %d"
+                    % (position, frame_index, last_frame)
+                )
+            if last_frame is not None and frame_index != last_frame:
+                last_slot_rank = None
+            last_frame = frame_index
+
+        slot_id = event.get("slot_id")
+        key = (frame_index, slot_id)
+        if key in seen_positions:
+            problems.append(
+                "event[%d]: duplicate event for frame %r slot %r"
+                % (position, frame_index, slot_id)
+            )
+        seen_positions.add(key)
+
+        if slot_order is not None and _is_int(frame_index) and isinstance(
+                slot_id, str):
+            if slot_id not in slot_order:
+                problems.append(
+                    "event[%d]: slot %r is not in slot_order" % (position, slot_id)
+                )
+            else:
+                rank = slot_order.index(slot_id)
+                if last_slot_rank is not None and rank <= last_slot_rank:
+                    problems.append(
+                        "event[%d]: slots within a frame must follow slot_order"
+                        % (position,)
+                    )
+                last_slot_rank = rank
+
         if isinstance(event.get("run_id"), str):
             run_ids.add(event["run_id"])
         if isinstance(event.get("run_fingerprint"), str):

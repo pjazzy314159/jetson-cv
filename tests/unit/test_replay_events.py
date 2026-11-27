@@ -268,7 +268,10 @@ def test_corrupt_image_mid_manifest_is_partial_and_keeps_earlier_work(tmp_path):
     assert counters["frames_failed"] == 1
     assert counters["observations_succeeded"] == 2
     assert report["summary"]["errors"][0]["category"] == "frame_read"
-    assert len(report["frames"]) == 1, "earlier successful frame is retained"
+    assert len(report["frames"]) == 2, "the good frame plus a failed record"
+    assert report["frames"][0]["frame_index"] == 0
+    assert report["frames"][1]["frame_index"] == 1
+    assert report["frames"][1]["failed"] is True
 
 
 def test_corrupt_first_image_is_failed(tmp_path):
