@@ -369,7 +369,7 @@ Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
 sequence exists on the host**, so this validates the pipeline shape, not
 real-scene recognition; device verification was intentionally not run.
 
-## 4e. Slot state and structured events (Phase 4.7C, hardened in 4.7D)
+## 4e. Slot state and structured events (Phase 4.7C, hardened 4.7D–4.7E)
 
 Four things are deliberately kept apart:
 
@@ -416,45 +416,64 @@ Deterministic identity:
   (`frames/frame_000.png`). Absolute local paths and usernames never appear in
   deterministic fields; error entries also identify the frame by index/`image_id`.
   A label alone is never the identity, so identical basenames in different
-  directories stay distinct.
-- Events are emitted in (frame ascending, ROI slot order) sequence with a
-  monotonic `event_index`; `--events-out` writes canonical JSONL that matches
-  the report's `events` array line for line.
+  directories stay distinct. (Pre-4.7D artifacts used `path`/`image` fields;
+  those are historical and not part of the current contract.)
+- Portable references are enforced at **every** entry point: manifest entries
+  may be absolute inputs, but the label is sanitized or, for absolute paths,
+  replaced by ordinal + sanitized basename; explicit `image_labels` that are
+  absolute, drive-qualified, UNC, `..`-containing or otherwise non-portable are
+  rejected rather than trusted.
 - Schema v1 is validated explicitly by `events.validate_event()` and
   `events.validate_event_sequence()`: exact field set, schema version 1, the
   three event types, strict integer classes (0/1, booleans rejected),
   `previous_class` null only for initialization, reason/type agreement,
-  monotonic indices, unique ids, one run identity, and no timestamp fields.
+  contiguous indices from zero, non-decreasing frame indices, at most one event
+  per (frame, slot), optional ROI slot-order checking, unique ids, one run
+  identity, `run_id == "run-" + fingerprint[:16]`, recomputed `event_id`,
+  `image_id`/`image_ref` format rules, and no timestamp fields.
+- The classifier descriptor is validated against its kind and, where safely
+  inspectable, against the actual object (the test-double threshold must match);
+  malformed, non-finite, kind-mismatched or unverifiable descriptors are
+  rejected rather than silently replaced.
 
 Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
 observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame
 could not be read), invalid arguments/inputs (2: empty or malformed manifest,
 invalid entries, missing files, invalid ROI, non-positive stride).
 
-Counter semantics (each frame is counted at most once in `frames_failed`):
+Frame accounting (Phase 4.7E) uses mutually exclusive dispositions with one
+diagnostic overlay:
 
-- `frames_expected`: manifest entries;
-- `frames_processed`: frames decoded and processed (their observations and
-  events are recorded even if the frame later fails);
-- `frames_failed`: entries that were attempted but failed — decode failure, an
-  in-frame observation failure, or a preview failure;
-- `frames_not_attempted`: `expected − processed − failed` (the tail after an
-  early stop);
-- `observations_due / succeeded / failed`: due slots versus completed
-  observations; a failed observation is never counted as successful;
-- `classifier_invocations`: incremented by a wrapper immediately before the
-  classifier callable runs, so calls that raise are counted while B2 signal or
-  preprocessing failures (which never reach the callable) are not. Those are
-  reported as category `b2_processing` / stage `b2_observe`, distinct from
-  `classifier` errors.
+| Counter | Meaning |
+|---|---|
+| `frames_expected` | manifest entries |
+| `frames_attempted` | entries for which a read was attempted (a corrupt image counts) |
+| `frames_decoded` | successfully decoded — diagnostic, may overlap processed/failed |
+| `frames_processed` | completed every due slot **and** the preview with no frame-level error |
+| `frames_failed` | attempted entries with at least one decode/observation/preview error; each entry once |
+| `frames_not_attempted` | manifest tail never attempted after an early stop |
+
+Invariants (asserted by tests):
+`expected = attempted + not_attempted`, `attempted = processed + failed`,
+`processed + failed <= expected`. `frames_failed` counts unique entries, never
+errors, so several slot failures on one frame add several `summary.errors`
+entries but one failed frame. A decoded frame with a failed observation keeps
+its successful observations, state transitions and events and is reported
+`failed: true` with its `image_id`/`image_ref`; a corrupt entry is attempted and
+failed but not decoded/processed and still gets a stable failed-frame record.
+
+Observation/classifier counters stay separate: `observations_due`,
+`observations_succeeded`, `observations_failed`, `classifier_invocations`
+(incremented by a wrapper immediately before the callable runs, so calls that
+raise count while B2 signal/preprocessing failures — category `b2_processing`,
+stage `b2_observe` — do not).
 
 A PARTIAL report is still written so earlier successful observations, states and
 events are preserved.
 
-Evidence: `reports/consolidation/phase47c_slot_events.md` (historical format) and
-`reports/consolidation/phase47d_replay_provenance.md` (portable format,
-byte-identical reports across directories, threshold-sensitive run identity,
-real-SmallCNN run, partial run).
+Evidence: `reports/consolidation/phase47c_slot_events.md` and
+`phase47d_replay_provenance.md` (historical formats; `path`/`image` fields) plus
+`phase47e_invariants.md` (current format and invariants).
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

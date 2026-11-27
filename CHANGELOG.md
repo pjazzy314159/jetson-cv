@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7E replay accounting and event identity invariants
+
+- fix: frame accounting uses mutually exclusive dispositions. `frames_attempted`
+  and `frames_decoded` were added and `frames_processed` now means "completed
+  with no frame-level error", so `expected = attempted + not_attempted` and
+  `attempted = processed + failed` hold everywhere (previously a failed decoded
+  frame counted in both processed and failed). `frames_failed` counts unique
+  manifest entries; several slot errors on one frame still produce several
+  `summary.errors` entries. Corrupt entries are attempted+failed (not
+  decoded/processed) and now keep a stable failed-frame record with
+  `image_id`/`image_ref`.
+- fix: portable references are enforced at every entry point. Absolute Windows
+  and POSIX manifest entries are accepted as inputs but labelled
+  `frame_<ordinal>-<basename>`; explicit `image_labels` that are absolute,
+  drive-qualified, UNC, `..`-containing or otherwise non-portable are rejected.
+  Reports, events and error text contain no drive, username or temporary root.
+- fix: event validation now verifies identity, not just shape — `run_id` must
+  equal `run-` + fingerprint prefix, `event_id` is recomputed from
+  `run_id|event_index|frame|slot|type`, `image_id` must match
+  `f<ordinal>-<12 lower hex>`, `image_ref` must be portable, event indices must
+  be contiguous from zero, frame indices must not decrease, at most one event
+  per (frame, slot) is allowed, and ROI slot order is enforced when
+  `slot_order` is supplied.
+- fix: classifier descriptors are validated against their kind and the actual
+  object (`validate_classifier_descriptor`): finite thresholds, threshold must
+  match the classifier, lowercase 64-hex weight SHA, supported device, kind
+  agreement, no unknown keys, explicit `opaque` remains non-reproducible.
+- test: +69 host cases (`test_runtime_invariants.py`), including every
+  accounting scenario, absolute/POSIX/UNC/traversal labels, duplicate
+  basenames, forged ids, reordered/gapped sequences and descriptor mismatches.
+- evidence: `reports/consolidation/phase47e_*` — relative and absolute
+  manifests byte-identical across directories, threshold-sensitive run ids,
+  real-SmallCNN run, corrupt-frame PARTIAL report with a portable failed-frame
+  record. Device verification NOT RUN — intentionally host-only.
+
 ## 2026-11-27 — Phase 4.7D replay provenance and event contract hardening
 
 - fix: the classifier configuration is now part of run identity. An explicit,

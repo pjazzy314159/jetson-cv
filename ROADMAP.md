@@ -99,6 +99,17 @@ Single canonical plan. Historical thesis plans are superseded (see
   and missing files exit 2; `validate_event`/`validate_event_sequence` check
   schema v1 explicitly. Host only; identical inputs in different directories
   give byte-identical reports and JSONL.
+- [x] Phase 4.7E replay accounting + event identity invariants
+  (`runtime/events.py`, `runtime/image_replay.py`, `tools/image_replay.py`):
+  mutually exclusive frame dispositions (`attempted = processed + failed`,
+  `expected = attempted + not_attempted`, `frames_decoded` diagnostic) with
+  corrupt entries kept as stable failed-frame records; portable references
+  enforced at every entry point (absolute inputs become ordinal+basename
+  labels, non-portable explicit labels rejected); event validation now checks
+  run-id/fingerprint agreement, recomputed event ids, image-id format,
+  contiguous indices, frame monotonicity, one event per frame/slot and ROI
+  slot order; classifier descriptors are validated against their kind and the
+  actual object. Host only.
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).
