@@ -1,4 +1,4 @@
-# Quality report — 2026-11-27 (research/phase47f-portable-errors-provenance; not merged)
+# Quality report — 2026-11-27 (research/phase47g-classifier-binding; not merged)
 
 ## Command
 
@@ -6,7 +6,7 @@
 
 ## Result
 
-- **Result: 890 passed**, 0 failed, 0 errors. Unit: 783 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, cropping 65, csi_frame_source 32, event_schema 36, frame_source 30, geometry 8, hardening 28, image_replay 26, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 107 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 890. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
+- **Result: 913 passed**, 0 failed, 0 errors. Unit: 806 (benchmark_generators 4, cadence 33, classifier_binding 23, conformance_helpers 92, controller 31, cropping 65, csi_frame_source 32, event_schema 36, frame_source 30, geometry 8, hardening 28, image_replay 26, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 107 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 913. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
 - Machine XML: `reports/quality/junit.xml`.
 
 ## Coverage by acceptance area

@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7G runtime classifier descriptor binding
+
+- fix: reproducibility claims are now bound to the actual classifier object
+  rather than to a caller-supplied descriptor. `image_replay.bind_classifier_descriptor()`
+  runs at the `run_image_replay()` boundary (before identity or image
+  processing): `injected_test_double` requires an exact
+  `MeanIntensityTestClassifier` whose threshold matches; `actual_smallcnn`
+  requires an exact `SmallCNNClassifier` whose verified `weight_sha256` and
+  `device` match the descriptor. Unknown callables, subclasses, impostors
+  exposing SHA/device attributes, SHA mismatches and device mismatches are
+  rejected; an opaque descriptor stays opaque and non-reproducible.
+- fix: `SmallCNNClassifier` now retains the digest returned by
+  `verify_weight_file()` as read-only `weight_sha256`; unverified or
+  caller-asserted digests are never stored.
+- fix: descriptors are derived from the object
+  (`derive_classifier_descriptor()`), and the CLI no longer builds them from
+  `--weights-sha256` / `--device` arguments. `build_classifier_descriptor()`
+  remains a pure schema helper; `compute_run_identity()` is documented as
+  unable to prove runtime behaviour.
+- test: +23 host cases (`tests/unit/test_classifier_binding.py`) covering
+  test-double binding, fabricated thresholds, impostor objects, SHA/device
+  mismatch, missing verified SHA, CUDA fixtures and CLI descriptor derivation.
+- evidence: `reports/consolidation/phase47g_classifier_binding.md`. Device
+  verification NOT RUN — intentionally host-only.
+
 ## 2026-11-27 — Phase 4.7F portable error boundaries and provenance completeness
 
 - fix: rejected explicit `image_labels`, missing manifest images and invalid

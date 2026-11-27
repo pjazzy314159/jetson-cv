@@ -445,6 +445,22 @@ Deterministic identity:
   frame index and sanitized reference only, and content hashing happens after the
   existence check, so no raw absolute path can reach an exception, report, event
   or CLI message.
+- Reproducibility is **bound to the runtime object**, not to the descriptor.
+  `events.validate_classifier_descriptor()` validates structure and
+  `compute_run_identity()` validates it again for identity, but neither can
+  prove a callable's behaviour (no object is passed). `image_replay.bind_classifier_descriptor()`
+  performs the object check at the `run_image_replay()` boundary before any
+  image is processed or identity computed:
+  - `injected_test_double` requires an exact `MeanIntensityTestClassifier` whose
+    threshold equals the descriptor's — duck-typed attributes and subclasses are
+    rejected;
+  - `actual_smallcnn` requires an exact
+    `jetson_cv.runtime.smallcnn.SmallCNNClassifier` carrying a **verified**
+    `weight_sha256` and an explicit `device` (both must match the descriptor);
+  - an opaque descriptor is valid for any callable but always yields
+    `reproducible: false` and is never upgraded.
+  `image_replay.derive_classifier_descriptor()` builds descriptors only from the
+  object, so caller-supplied SHA/device hints cannot create a claim.
 
 Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
 observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame

@@ -118,6 +118,14 @@ Single canonical plan. Historical thesis plans are superseded (see
   requires the weight SHA **and** an explicit device, and
   `compute_run_identity` validates every descriptor; event `image_id` ordinals
   must match `frame_index`. Host only.
+- [x] Phase 4.7G runtime classifier descriptor binding
+  (`runtime/image_replay.py`, `runtime/smallcnn.py`, `tools/image_replay.py`):
+  reproducibility is proven against the runtime object — exact
+  `MeanIntensityTestClassifier` with matching threshold, or exact
+  `SmallCNNClassifier` with verified `weight_sha256` and matching `device`.
+  `SmallCNNClassifier` now retains the verified digest; descriptors are derived
+  from the object, not from CLI arguments; unknown callables remain opaque.
+  Host only.
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).
