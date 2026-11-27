@@ -1,0 +1,329 @@
+{
+ "configuration": {
+  "b2_audit_interval": 8,
+  "b2_threshold": 12.0,
+  "cadence_mode": "frame_stride",
+  "classifier_kind": "injected_test_double",
+  "frame_size": [
+   320,
+   240
+  ],
+  "frames_in_manifest": 9,
+  "slots": [
+   "A1",
+   "A2"
+  ],
+  "stride": 1,
+  "weight_sha256": null
+ },
+ "events": [
+  {
+   "b2_observation_index": 0,
+   "b2_reason": "first_observation",
+   "classifier_kind": "injected_test_double",
+   "current_class": 1,
+   "event_id": "evt-c6c445228e17d9f1",
+   "event_index": 0,
+   "event_schema_version": 1,
+   "event_type": "slot_state_initialized",
+   "frame_index": 0,
+   "image": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_000.png",
+   "previous_class": null,
+   "run_fingerprint": "c3b3e9da0aa078474052672bd3957637888cb26f5ec42a1a894f9163fb2d14b7",
+   "run_id": "run-c3b3e9da0aa07847",
+   "slot_id": "A1"
+  },
+  {
+   "b2_observation_index": 0,
+   "b2_reason": "first_observation",
+   "classifier_kind": "injected_test_double",
+   "current_class": 0,
+   "event_id": "evt-54fb7cf5651ccb0c",
+   "event_index": 1,
+   "event_schema_version": 1,
+   "event_type": "slot_state_initialized",
+   "frame_index": 0,
+   "image": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_000.png",
+   "previous_class": null,
+   "run_fingerprint": "c3b3e9da0aa078474052672bd3957637888cb26f5ec42a1a894f9163fb2d14b7",
+   "run_id": "run-c3b3e9da0aa07847",
+   "slot_id": "A2"
+  }
+ ],
+ "frames": [
+  {
+   "failed": false,
+   "frame_index": 0,
+   "observations": [
+    {
+     "change_score": null,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": true,
+     "observation_count": 1,
+     "observation_index": 0,
+     "observations_since_classification": 0,
+     "prediction": 1,
+     "reason": "first_observation",
+     "roi_bounds": [
+      40,
+      40,
+      100,
+      100
+     ],
+     "slot_id": "A1",
+     "state": 1
+    },
+    {
+     "change_score": null,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": true,
+     "observation_count": 1,
+     "observation_index": 0,
+     "observations_since_classification": 0,
+     "prediction": 0,
+     "reason": "first_observation",
+     "roi_bounds": [
+      180,
+      40,
+      240,
+      100
+     ],
+     "slot_id": "A2",
+     "state": 0
+    }
+   ],
+   "path": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_000.png"
+  },
+  {
+   "failed": false,
+   "frame_index": 1,
+   "observations": [
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 2,
+     "observation_index": 1,
+     "observations_since_classification": 1,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      40,
+      40,
+      100,
+      100
+     ],
+     "slot_id": "A1",
+     "state": 1
+    },
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 2,
+     "observation_index": 1,
+     "observations_since_classification": 1,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      180,
+      40,
+      240,
+      100
+     ],
+     "slot_id": "A2",
+     "state": 0
+    }
+   ],
+   "path": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_001.png"
+  },
+  {
+   "failed": false,
+   "frame_index": 2,
+   "observations": [
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 3,
+     "observation_index": 2,
+     "observations_since_classification": 2,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      40,
+      40,
+      100,
+      100
+     ],
+     "slot_id": "A1",
+     "state": 1
+    },
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 3,
+     "observation_index": 2,
+     "observations_since_classification": 2,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      180,
+      40,
+      240,
+      100
+     ],
+     "slot_id": "A2",
+     "state": 0
+    }
+   ],
+   "path": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_002.png"
+  },
+  {
+   "failed": false,
+   "frame_index": 3,
+   "observations": [
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 4,
+     "observation_index": 3,
+     "observations_since_classification": 3,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      40,
+      40,
+      100,
+      100
+     ],
+     "slot_id": "A1",
+     "state": 1
+    },
+    {
+     "change_score": 0.0,
+     "crop_size": [
+      150,
+      150
+     ],
+     "invocation_count": 1,
+     "invoked": false,
+     "observation_count": 4,
+     "observation_index": 3,
+     "observations_since_classification": 3,
+     "prediction": null,
+     "reason": "retained",
+     "roi_bounds": [
+      180,
+      40,
+      240,
+      100
+     ],
+     "slot_id": "A2",
+     "state": 0
+    }
+   ],
+   "path": "C:\\Users\\tandu\\AppData\\Local\\Temp\\phase47c_replay\\frames/frame_003.png"
+  }
+ ],
+ "run_fingerprint": "c3b3e9da0aa078474052672bd3957637888cb26f5ec42a1a894f9163fb2d14b7",
+ "run_id": "run-c3b3e9da0aa07847",
+ "status": "PARTIAL",
+ "summary": {
+  "cadence": {
+   "failed_reads": 1,
+   "frames_read": 4,
+   "mode": "frame_stride",
+   "observations": {
+    "A1": 4,
+    "A2": 4
+   },
+   "skipped": {
+    "A1": 0,
+    "A2": 0
+   },
+   "skipped_frames": 0
+  },
+  "classifications": 2,
+  "classifier_invocations": 2,
+  "counters": {
+   "classifier_invocations": 2,
+   "frames_expected": 9,
+   "frames_failed": 1,
+   "frames_processed": 4,
+   "observations_due": 8,
+   "observations_failed": 0,
+   "observations_succeeded": 8
+  },
+  "deterministic_replay": true,
+  "error_count": 1,
+  "errors": [
+   {
+    "category": "frame_read",
+    "error": "frame_read: could not decode image 'C:\\\\Users\\\\tandu\\\\AppData\\\\Local\\\\Temp\\\\phase47c_replay\\\\frames/frame_004.png' at sequence position 4",
+    "frame_index": 4
+   }
+  ],
+  "event_count": 2,
+  "event_counts": {
+   "slot_state_initialized": 2
+  },
+  "frames_expected": 9,
+  "frames_failed": 1,
+  "frames_processed": 4,
+  "observations": 8,
+  "observations_due": 8,
+  "observations_failed": 0,
+  "observations_succeeded": 8,
+  "slot_states": {
+   "A1": {
+    "invocation_count": 1,
+    "last_confirmed_class": 1,
+    "observation_count": 4,
+    "state": 1
+   },
+   "A2": {
+    "invocation_count": 1,
+    "last_confirmed_class": 0,
+    "observation_count": 4,
+    "state": 0
+   }
+  },
+  "state_snapshots": {
+   "A1": 1,
+   "A2": 0
+  },
+  "status": "PARTIAL",
+  "timestamps_are_synthetic": true
+ }
+}
