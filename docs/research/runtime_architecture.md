@@ -23,9 +23,9 @@ performance.
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
 | 5 | Occupancy classifier | Partially implemented (adapter + host pipeline) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; hash-verified loader; Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); driven end-to-end by the Phase 4.7B image-sequence replay on synthetic frames (host only); TensorRT engine provenance NOT VERIFIED |
-| 6 | Per-space state manager | Partially implemented (offline only) | Per-slot B2 state + audit counters exist offline (immutable, transactional); replay-only today; live state/event wiring: planned |
-| 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); live audit loop: planned |
-| 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
+| 6 | Per-space state manager | Partially implemented (offline + host replay) | `runtime/state.py` tracks the last confirmed class per slot with initialized/changed/confirmed transitions (Phase 4.7C), fed by the image-sequence replay; live state/event wiring to the CSI path: planned |
+| 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); audit-driven confirmations surface as `slot_state_confirmed` events; live audit loop: planned |
+| 8 | Event log and telemetry | Partially implemented (structured events, file output) | Versioned event schema v1 with deterministic run/event identity and JSONL export from replay (Phase 4.7C); no live log sink, database, or resource telemetry yet |
 | 9 | Local monitoring interface | Partially implemented | Flask workbench reads stored records (verified offline); live stream view: planned |
 
 ## Phase 4.1 implemented foundation (2026-11-24; state at Phase 4.1 completion)

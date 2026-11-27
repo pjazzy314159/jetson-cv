@@ -51,7 +51,9 @@ system:
 | `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
 | `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
 | `src/jetson_cv/runtime/live.py` | `AcquisitionWorker`: continuous acquisition into the mailbox, with telemetry | Implemented (host tests + bounded Nano run, Phase 4.7A) |
-| `src/jetson_cv/runtime/image_replay.py` | Ordered image manifest → ROI crop → `frame_stride` cadence → B2 per slot → classifier | Implemented, host-only (26 tests; synthetic fixtures) |
+| `src/jetson_cv/runtime/image_replay.py` | Ordered image manifest → ROI crop → `frame_stride` cadence → B2 per slot → classifier → status-tagged report | Implemented, host-only (26 tests; synthetic fixtures) |
+| `src/jetson_cv/runtime/state.py` | `SlotStateManager`: last confirmed class per slot, transition classification | Implemented (28 pure-Python tests) |
+| `src/jetson_cv/runtime/events.py` | Event schema v1, deterministic run fingerprint and event IDs, JSONL writer | Implemented (with replay tests) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
 | `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
@@ -366,6 +368,59 @@ Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
 `reports/consolidation/phase47b_image_replay.md`. **No real full-scene parking
 sequence exists on the host**, so this validates the pipeline shape, not
 real-scene recognition; device verification was intentionally not run.
+
+## 4e. Slot state and structured events (Phase 4.7C)
+
+Four things are deliberately kept apart:
+
+| Concept | Where | Meaning |
+|---|---|---|
+| B2 classification decision | `runtime/b2.py` | `observe()` decides *whether* to invoke the classifier (first observation, `change`, `periodic_audit`) and records the prediction. |
+| State transition | `runtime/state.py` | The last **confirmed** class per slot, updated only from successful classifications. |
+| Event record | `runtime/events.py` | One schema-v1 record per state transition (initialized / changed / confirmed). |
+| Replay execution error | `runtime/image_replay.py` | Frame-read, crop-geometry, classifier or preview failure — never a state event. |
+
+`SlotStateManager` rules (pure Python; no camera, OpenCV, torch or filesystem):
+
+- `Unknown → 0/1` ⇒ `slot_state_initialized`;
+- `0 → 1` or `1 → 0` ⇒ `slot_state_changed`;
+- same class again ⇒ `slot_state_confirmed`;
+- class must be the integer `0`/`1` (booleans rejected); slot IDs non-empty and
+  unique; observations must be recorded once per slot in increasing order, with
+  non-decreasing frame indices; `snapshot()` returns a copy.
+- Retained observations and failed classifier calls produce **no** transition and
+  no event. Class semantics (occupied/free) are not assumed anywhere.
+
+Event schema v1 fields: `event_schema_version`, `event_id`, `run_id`,
+`run_fingerprint`, `event_index`, `frame_index`, `image`, `slot_id`,
+`event_type`, `previous_class` (null on initialization), `current_class`,
+`b2_reason`, `b2_observation_index`, `classifier_kind`. No capture timestamps
+are recorded (the source is a still-image sequence).
+
+Deterministic identity:
+
+- `run_fingerprint` = SHA-256 over canonical JSON of the ordered **image content
+  hashes**, the normalized ROI configuration, the stride, the frozen B2
+  configuration, the classifier kind, and the SmallCNN weight SHA when the real
+  model is used. Absolute paths are excluded, so identical content in another
+  directory yields the same identity.
+- `run_id` = `run-` + fingerprint prefix; `event_id` = `evt-` + SHA-256 of
+  `run_id|event_index|frame|slot|type`. No clocks, no random UUIDs.
+- Events are emitted in (frame ascending, ROI slot order) sequence with a
+  monotonic `event_index`; `--events-out` writes canonical JSONL that matches
+  the report's `events` array line for line.
+
+Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
+observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame
+could not be read), invalid arguments/inputs (2). Counters keep
+`frames_expected/processed/failed` and
+`observations_due/succeeded/failed` plus `classifier_invocations`; failed
+observations are never counted as successes, and a PARTIAL report is still
+written so earlier work is preserved.
+
+Evidence: `reports/consolidation/phase47c_slot_events.md` (synthetic input; two
+identical runs byte-identical; a corrupted middle frame gives PARTIAL/exit 1
+while keeping prior observations).
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

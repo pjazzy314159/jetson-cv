@@ -39,8 +39,9 @@ from the CNR-EXT patch inventory and host-tested only.
 Pending: camera-specific ROI coordinates/annotation (no real polygons exist;
 the camera is not mounted for deployment), and live CSI → crop → B2
 integration. The crop → cadence → B2 → classifier chain itself is implemented
-and host-verified on ordered still images (Phase 4.7B, synthetic fixtures; no
-real full-scene sequence available, no accuracy claim), but it is not yet
+and host-verified on ordered still images (Phase 4.7B), together with per-slot
+state tracking and schema-v1 structured events (Phase 4.7C, synthetic
+fixtures; no real full-scene sequence, no accuracy claim), but it is not yet
 wired to the CSI acquisition path. This does not constitute integrated live
 parking monitoring.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
@@ -98,7 +99,7 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 658 tests, consistency audit clean.
+- Full offline gate green: 708 tests, consistency audit clean.
 
 ## Current limitations
 

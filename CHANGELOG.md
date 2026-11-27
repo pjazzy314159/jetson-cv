@@ -1,5 +1,37 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7C per-slot state and structured events
+
+- fix: `run_image_replay()` now tags every report with an execution status.
+  Previously a frame-read or per-slot error stopped the replay, returned a
+  report, and `tools/image_replay.py` still exited 0. Now: `COMPLETE` (0),
+  `PARTIAL` (1) when the run stopped early or any observation/preview failed,
+  `FAILED` (1) when no usable result exists, and exit 2 for invalid
+  arguments/inputs. Explicit counters (`frames_expected/processed/failed`,
+  `observations_due/succeeded/failed`, `classifier_invocations`) with failed
+  observations never counted as successes; PARTIAL reports are still written
+  and keep earlier successful observations, states and events. Errors carry a
+  category (`frame_read`, `crop_geometry`, `classifier`, `preview`).
+- feat: `src/jetson_cv/runtime/state.py` — pure `SlotStateManager` mapping
+  successful classifications to `slot_state_initialized` /
+  `slot_state_changed` / `slot_state_confirmed`; strict integer classes,
+  per-slot ordering, immutable snapshots, no hysteresis or occupancy policy,
+  no assumption about what 0/1 means.
+- feat: `src/jetson_cv/runtime/events.py` — event schema v1 with deterministic
+  `run_fingerprint`/`run_id` from content hashes + normalized ROI + stride +
+  frozen B2 config + classifier kind (+ weight SHA), deterministic `event_id`,
+  canonical JSONL writer. No clocks or random IDs; no capture timestamps.
+- feat: `tools/image_replay.py --events-out` writes JSONL that matches the
+  report's `events` array exactly.
+- test: +50 host cases (state 28, replay/events/status/CLI 22), including
+  corrupt-image-mid-manifest, classifier failure, crop failure, preview
+  failure, determinism of reports and JSONL, and exit codes for every case.
+- evidence: `reports/consolidation/phase47c_*` — two identical test-double runs
+  are byte-identical (`report sha256 fced5eef…40db0`, `jsonl 4381ac16…0f9af`);
+  a real-SmallCNN run (weights SHA verified) shows the same five invocations
+  but confirmations instead of changes; a corrupted frame yields PARTIAL/exit 1.
+- Device verification NOT RUN — intentionally host-only. No accuracy claim.
+
 ## 2026-11-27 — Phase 4.7B host image-sequence runtime
 
 - fix (Phase 4.7A defect): `AcquisitionWorker` now closes its mailbox on every

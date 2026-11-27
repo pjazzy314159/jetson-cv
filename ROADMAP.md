@@ -81,6 +81,13 @@ Single canonical plan. Historical thesis plans are superseded (see
   frames (no accuracy claim). Device verification NOT RUN — intentionally
   host-only. Also fixed the 4.7A mailbox lifecycle defect (mailbox closed on
   every termination path; predicate-loop `consume`).
+- [x] Phase 4.7C per-slot state + structured events (`runtime/state.py`,
+  `runtime/events.py`): initialized/changed/confirmed transitions from
+  successful classifications only, schema-v1 events with deterministic
+  `run_id`/`event_id` from content hashes, JSONL export, and replay
+  `COMPLETE`/`PARTIAL`/`FAILED` status with distinct counters and exit codes
+  (a corrupt frame mid-manifest now exits 1 instead of silently 0). 50 host
+  tests; device verification NOT RUN (host-only).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).
