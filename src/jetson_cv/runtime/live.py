@@ -73,6 +73,7 @@ class AcquisitionWorker(object):
         self._frames_published = 0
         self._read_failures = 0
         self._last_error = None
+        self._cleanup_error = None
         self._last_frame_index = None
         self._last_capture_timestamp = None
         self._started_at = None
@@ -190,12 +191,25 @@ class AcquisitionWorker(object):
                     self._frames_published += 1
         finally:
             try:
-                self._source.close()
+                try:
+                    self._source.close()
+                except BaseException as exc:
+                    # Never let a cleanup failure escape the thread; record it
+                    # so shutdown is still reported honestly.
+                    with self._state_lock:
+                        self._cleanup_error = "source_close: %s" % (exc,)
             finally:
-                with self._state_lock:
-                    self._running = False
-                    if self._stopped_at is None:
-                        self._stopped_at = self._clock()
+                # Always release consumers: a blocked consume(None) would
+                # otherwise wait forever after a failure or normal shutdown.
+                # Closing is idempotent and preserves a pending frame for one
+                # final drain.
+                try:
+                    self._mailbox.close()
+                finally:
+                    with self._state_lock:
+                        self._running = False
+                        if self._stopped_at is None:
+                            self._stopped_at = self._clock()
 
     def _record_interval(self, timestamp):
         """Track capture-timestamp deltas; caller holds the state lock."""
@@ -251,6 +265,7 @@ class AcquisitionWorker(object):
                 "capture_interval_max": self._interval_max,
                 "capture_interval_count": self._interval_count,
                 "last_error": self._last_error,
+                "cleanup_error": self._cleanup_error,
                 "mailbox_capacity": mailbox["capacity"],
                 "mailbox_closed": mailbox["closed"],
             }

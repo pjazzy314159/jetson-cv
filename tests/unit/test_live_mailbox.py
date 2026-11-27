@@ -1,6 +1,7 @@
 """Latest-frame mailbox tests (Phase 4.7A). Synthetic frames only."""
 
 import threading
+import time
 
 import numpy as np
 import pytest
@@ -109,6 +110,59 @@ def test_close_wakes_waiting_consumer_with_none():
     mailbox.close()
     thread.join(2.0)
     assert result["frame"] is None
+
+
+def test_close_is_idempotent():
+    mailbox = LatestFrameMailbox()
+    mailbox.close()
+    mailbox.close()
+    mailbox.close()
+    assert mailbox.closed is True
+    assert mailbox.consume(0) is None
+
+
+def test_spurious_notification_does_not_end_an_indefinite_wait():
+    mailbox = LatestFrameMailbox()
+    result = {}
+    mailbox._condition.acquire()
+    try:
+        thread = threading.Thread(
+            target=lambda: result.update(frame=mailbox.consume(None))
+        )
+        thread.start()
+        threading.Event().wait(0.05)
+        # Notify without publishing anything: a naive single wait() would
+        # return here and wrongly report end-of-stream.
+        mailbox._condition.notify_all()
+        mailbox._condition.notify_all()
+        threading.Event().wait(0.1)
+        assert "frame" not in result, "spurious wake-up must not end the wait"
+        mailbox._pending = make_frame(1, 1)
+        mailbox._condition.notify_all()
+    finally:
+        mailbox._condition.release()
+    thread.join(2.0)
+    assert result["frame"].index == 1
+
+
+def test_finite_timeout_stays_bounded_under_repeated_notifications():
+    mailbox = LatestFrameMailbox()
+    mailbox._condition.acquire()
+    try:
+        thread = threading.Thread(target=lambda: mailbox.consume(0.15))
+        start = time.monotonic()
+        thread.start()
+        # Hammer the condition; the predicate loop must still respect the
+        # monotonic deadline rather than restarting the timeout.
+        for _ in range(20):
+            mailbox._condition.notify_all()
+            threading.Event().wait(0.01)
+    finally:
+        mailbox._condition.release()
+    thread.join(3.0)
+    elapsed = time.monotonic() - start
+    assert not thread.is_alive()
+    assert 0.1 <= elapsed < 1.0
 
 
 def test_pending_frame_drains_once_after_close():

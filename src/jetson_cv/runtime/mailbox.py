@@ -30,6 +30,7 @@ Python 3.6 compatible; stdlib only (``threading``).
 """
 
 import threading
+import time
 
 #: The mailbox holds exactly one pending frame; this is not configurable.
 MAILBOX_CAPACITY = 1
@@ -73,17 +74,26 @@ class LatestFrameMailbox(object):
         """Return the pending frame, waiting up to ``timeout`` seconds.
 
         ``timeout=None`` waits until a frame arrives or the mailbox closes;
-        ``timeout=0`` never waits. Returns ``None`` on timeout or when the
-        mailbox is closed and drained. A frame is returned at most once.
+        ``timeout=0`` never waits. The wait runs in a predicate loop with a
+        monotonic deadline, so spurious condition notifications cannot end the
+        wait early and a finite timeout stays bounded no matter how often the
+        condition is notified. Returns ``None`` on timeout or when the mailbox
+        is closed and drained. A frame is returned at most once.
         """
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be None or >= 0")
         with self._condition:
-            if self._pending is None:
-                if self._closed:
-                    return None
-                if timeout != 0:
-                    self._condition.wait(timeout)
+            if self._pending is None and not self._closed:
+                if timeout is None:
+                    while self._pending is None and not self._closed:
+                        self._condition.wait()
+                elif timeout > 0:
+                    deadline = time.monotonic() + timeout
+                    while self._pending is None and not self._closed:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        self._condition.wait(remaining)
             if self._pending is None:
                 return None
             frame = self._pending

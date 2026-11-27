@@ -34,7 +34,7 @@ class FakeSource(object):
 
     def __init__(self, count=5, fail_at=None, block=False,
                  error_cls=FrameReadError, none_at=None, exhaust="wait",
-                 exhaust_wait=0.2):
+                 exhaust_wait=0.2, raise_at=None, raise_error=RuntimeError):
         self._count = count
         self._fail_at = fail_at
         self._block = block
@@ -42,6 +42,8 @@ class FakeSource(object):
         self._none_at = none_at
         self._exhaust = exhaust
         self._exhaust_wait = exhaust_wait
+        self._raise_at = raise_at
+        self._raise_error = raise_error
         self.reads = 0
         self.opens = 0
         self.closes = 0
@@ -53,6 +55,8 @@ class FakeSource(object):
     def read(self):
         index = self.reads
         self.reads += 1
+        if self._raise_at is not None and index >= self._raise_at:
+            raise self._raise_error("unexpected producer failure at %d" % index)
         if self._fail_at is not None and index >= self._fail_at:
             raise self._error_cls("simulated read failure at %d" % index)
         if self._none_at is not None and index == self._none_at:
@@ -240,6 +244,100 @@ def test_worker_requires_a_source_with_read_and_close():
         AcquisitionWorker(None)
     with pytest.raises(ValueError):
         AcquisitionWorker(object())
+
+
+# ------------------------------------------- mailbox lifecycle on termination
+
+
+def blocked_consumer(mailbox, timeout=None, hold=3.0):
+    """Start a consumer that blocks until the mailbox closes or times out."""
+    result = {}
+    finished = threading.Event()
+
+    def run():
+        result["frame"] = mailbox.consume(timeout)
+        finished.set()
+
+    thread = threading.Thread(target=run)
+    thread.daemon = True
+    thread.start()
+    return thread, result, finished
+
+
+def test_blocked_consumer_wakes_on_normal_stop():
+    # block=True makes each read take ~0.5 s, leaving a window where the
+    # mailbox is empty and the consumer really blocks.
+    source = FakeSource(count=10**6, block=True)
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(source, mailbox=mailbox)
+    worker.start()
+    assert wait_until(lambda: worker.snapshot()["frames_read"] >= 1)
+    while mailbox.consume(0) is not None:
+        pass  # drain so the consumer has nothing to take immediately
+    thread, result, finished = blocked_consumer(mailbox, None)
+    assert not finished.wait(0.05), "consumer should still be blocked"
+    worker.request_stop()
+    source.release_event.set()
+    assert worker.stop(timeout=3.0) is True
+    assert finished.wait(2.0), "mailbox must be closed when the worker stops"
+    assert thread.is_alive() is False
+
+
+@pytest.mark.parametrize("kwargs,label", [
+    ({"count": 10, "fail_at": 1}, "read_failure"),
+    ({"count": 10, "none_at": 1}, "end_of_stream"),
+    ({"count": 10, "raise_at": 1}, "unexpected_exception"),
+])
+def test_blocked_consumer_wakes_on_every_termination_path(kwargs, label):
+    source = FakeSource(**kwargs)
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(source, mailbox=mailbox)
+    worker.start()
+    thread, result, finished = blocked_consumer(mailbox, None)
+    assert finished.wait(3.0), "consumer must be released by %s" % (label,)
+    assert worker.stop(timeout=2.0) is True
+    assert mailbox.closed is True
+    assert worker.snapshot()["running"] is False
+
+
+def test_pending_frame_drains_once_after_worker_termination():
+    source = FakeSource(count=3)
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(source, mailbox=mailbox)
+    worker.start()
+    assert wait_until(lambda: worker.snapshot()["frames_read"] >= 3)
+    worker.request_stop()
+    source.release_event.set()
+    assert worker.stop(timeout=3.0) is True
+    assert mailbox.closed is True
+
+    drained = []
+    while True:
+        frame = mailbox.consume(0)
+        if frame is None:
+            break
+        drained.append(frame.index)
+    assert len(drained) <= 1, "at most one pending frame survives closure"
+    assert mailbox.consume(0) is None
+
+
+def test_source_cleanup_exception_still_closes_mailbox_and_marks_stopped():
+    class ExplodingClose(FakeSource):
+        def close(self):
+            FakeSource.close(self)
+            raise RuntimeError("release failed")
+
+    source = ExplodingClose(count=2)
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(source, mailbox=mailbox)
+    worker.start()
+    assert wait_until(lambda: worker.snapshot()["frames_read"] >= 2)
+    worker.request_stop()
+    source.release_event.set()
+    worker.join(3.0)
+    assert mailbox.closed is True, "mailbox closes even if source.close() raises"
+    assert worker.running is False
+    assert "release failed" in (worker.snapshot()["cleanup_error"] or "")
 
 
 # --------------------------------------------------------------------- CLI
