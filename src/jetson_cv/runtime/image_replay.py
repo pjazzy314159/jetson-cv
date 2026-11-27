@@ -269,6 +269,121 @@ class CountingClassifierWrapper(object):
         return self._classifier(crop)
 
 
+def _smallcnn_classifier_type():
+    """Return the concrete ``SmallCNNClassifier`` type (lazy import)."""
+    from .smallcnn import SmallCNNClassifier
+
+    return SmallCNNClassifier
+
+
+def derive_classifier_descriptor(classifier, classifier_kind):
+    """Derive a descriptor strictly from the runtime classifier object.
+
+    Only the explicitly supported implementations can yield a reproducible
+    descriptor; anything else is opaque. Caller-supplied parameters are never
+    used here, so metadata cannot be asserted by the caller.
+    """
+    if classifier_kind == CLASSIFIER_TEST_DOUBLE:
+        if type(classifier) is MeanIntensityTestClassifier:
+            return {
+                "kind": CLASSIFIER_TEST_DOUBLE,
+                "threshold": float(classifier.threshold),
+            }
+        return {"kind": CLASSIFIER_TEST_DOUBLE, "opaque": True}
+    if classifier_kind == CLASSIFIER_ACTUAL:
+        smallcnn_type = _smallcnn_classifier_type()
+        if type(classifier) is smallcnn_type:
+            verified_sha256 = getattr(classifier, "weight_sha256", None)
+            device = getattr(classifier, "device", None)
+            if verified_sha256 and device in ("cpu", "cuda"):
+                return {
+                    "kind": CLASSIFIER_ACTUAL,
+                    "weight_sha256": verified_sha256,
+                    "device": device,
+                }
+        return {"kind": CLASSIFIER_ACTUAL, "opaque": True}
+    raise ImageSequenceError("unknown classifier kind %r" % (classifier_kind,))
+
+
+def bind_classifier_descriptor(classifier, descriptor, classifier_kind):
+    """Prove that ``descriptor`` describes the runtime ``classifier``.
+
+    :func:`jetson_cv.runtime.events.validate_classifier_descriptor` validates a
+    descriptor's *structure*; it cannot prove anything about a runtime object.
+    This function performs the binding check and returns the descriptor that may
+    be used for a reproducibility claim:
+
+    - ``injected_test_double`` → the object must be exactly
+      :class:`MeanIntensityTestClassifier` (an exact type check, not a duck-typed
+      attribute probe) and its threshold must equal the descriptor's;
+    - ``actual_smallcnn`` → the object must be exactly
+      :class:`~jetson_cv.runtime.smallcnn.SmallCNNClassifier` with a verified
+      ``weight_sha256`` and explicit ``device``; both must match the descriptor;
+    - an opaque descriptor is accepted for any callable but yields an opaque,
+      non-reproducible descriptor — it is never upgraded.
+
+    Unknown callables are allowed to run as test doubles **only** through the
+    opaque path; a caller-supplied reproducible descriptor for an unknown
+    callable raises :class:`ImageSequenceError` rather than being trusted.
+    """
+    if not isinstance(descriptor, dict):
+        raise ImageSequenceError("classifier descriptor must be an object")
+    opaque = bool(descriptor.get("opaque"))
+    if opaque:
+        return {"kind": classifier_kind, "opaque": True}
+
+    if classifier_kind == CLASSIFIER_TEST_DOUBLE:
+        if type(classifier) is not MeanIntensityTestClassifier:
+            raise ImageSequenceError(
+                "reproducible injected_test_double requires the supported "
+                "MeanIntensityTestClassifier implementation; the supplied "
+                "callable is %r (pass an opaque descriptor for test doubles)"
+                % (type(classifier).__name__,)
+            )
+        if float(descriptor["threshold"]) != float(classifier.threshold):
+            raise ImageSequenceError(
+                "descriptor threshold %r does not match the classifier "
+                "threshold %r"
+                % (descriptor["threshold"], classifier.threshold)
+            )
+        return {"kind": CLASSIFIER_TEST_DOUBLE,
+                "threshold": float(classifier.threshold)}
+
+    if classifier_kind == CLASSIFIER_ACTUAL:
+        smallcnn_type = _smallcnn_classifier_type()
+        if type(classifier) is not smallcnn_type:
+            raise ImageSequenceError(
+                "reproducible actual_smallcnn requires a loaded "
+                "SmallCNNClassifier; the supplied callable is %r"
+                % (type(classifier).__name__,)
+            )
+        verified_sha256 = getattr(classifier, "weight_sha256", None)
+        device = getattr(classifier, "device", None)
+        if not verified_sha256:
+            raise ImageSequenceError(
+                "the SmallCNNClassifier instance carries no verified weight "
+                "SHA-256; reproducible identity is not available"
+            )
+        if device not in ("cpu", "cuda"):
+            raise ImageSequenceError(
+                "the SmallCNNClassifier instance carries no supported device"
+            )
+        if descriptor["weight_sha256"] != verified_sha256:
+            raise ImageSequenceError(
+                "descriptor weight SHA-256 does not match the verified SHA of "
+                "the loaded classifier"
+            )
+        if descriptor.get("device") != device:
+            raise ImageSequenceError(
+                "descriptor device %r does not match the classifier device %r"
+                % (descriptor.get("device"), device)
+            )
+        return {"kind": CLASSIFIER_ACTUAL,
+                "weight_sha256": verified_sha256, "device": device}
+
+    raise ImageSequenceError("unknown classifier kind %r" % (classifier_kind,))
+
+
 def _require_roi_config(roi_config):
     if isinstance(roi_config, ROIConfig):
         return roi_config
@@ -305,7 +420,14 @@ def run_image_replay(
       be read).
 
     Raises for invalid input configuration (bad ROI, stride, classifier kind,
-    mismatched frame size); those are input errors, not execution statuses.
+    mismatched frame size) and for an unprovable reproducibility claim (see
+    :func:`bind_classifier_descriptor`); those are input errors, not execution
+    statuses.
+
+    Reproducibility is bound to the runtime object, not to the descriptor:
+    ``weight_sha256`` and ``classifier_device`` are retained for backwards
+    compatibility but are **ignored** when deriving a descriptor, which always
+    comes from the classifier instance itself.
 
     Report and event image references are portable: ``image_id`` is the frame
     ordinal plus a content SHA-256 prefix, and ``image_ref`` is the
@@ -338,12 +460,16 @@ def run_image_replay(
 
     descriptor = classifier_descriptor
     if descriptor is None:
-        descriptor = build_classifier_descriptor(
-            classifier_kind, classifier=classifier,
-            weight_sha256=weight_sha256, device=classifier_device,
-        )
+        # Derived from the runtime object only: caller-supplied weight SHA or
+        # device hints cannot create a reproducible claim on their own.
+        descriptor = derive_classifier_descriptor(classifier, classifier_kind)
     descriptor = validate_classifier_descriptor(
         descriptor, classifier_kind, classifier=classifier
+    )
+    # Structure alone cannot prove behaviour: bind the descriptor to the
+    # actual runtime classifier before computing identity or processing images.
+    descriptor = bind_classifier_descriptor(
+        classifier, descriptor, classifier_kind
     )
 
     counting = CountingClassifierWrapper(classifier)

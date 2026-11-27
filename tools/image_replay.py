@@ -33,7 +33,6 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from jetson_cv.runtime.events import (  # noqa: E402
-    build_classifier_descriptor,
     portable_image_ref,
     write_jsonl,
 )
@@ -43,6 +42,7 @@ from jetson_cv.runtime.image_replay import (  # noqa: E402
     CLASSIFIER_TEST_DOUBLE,
     ImageSequenceError,
     MeanIntensityTestClassifier,
+    derive_classifier_descriptor,
     replay_exit_code,
     run_image_replay,
 )
@@ -107,16 +107,15 @@ def load_manifest(path):
 def build_classifier(args):
     """Return ``(classifier, kind, descriptor)`` for the replay.
 
-    The real model is used only when weights verify; otherwise the
-    deterministic test double is returned, and every behaviour-affecting
-    parameter is recorded in the descriptor that feeds run identity.
+    The descriptor is derived from the runtime object (the test-double
+    instance or the loaded classifier's *verified* SHA and actual device), never
+    from the CLI arguments alone, so a descriptor cannot claim metadata the
+    object does not have.
     """
     if not args.weights:
         classifier = MeanIntensityTestClassifier(args.threshold)
-        descriptor = build_classifier_descriptor(
-            CLASSIFIER_TEST_DOUBLE, classifier=classifier,
-            threshold=args.threshold,
-        )
+        descriptor = derive_classifier_descriptor(
+            classifier, CLASSIFIER_TEST_DOUBLE)
         return classifier, CLASSIFIER_TEST_DOUBLE, descriptor
     if not args.weights_sha256:
         raise ValueError("--weights requires --weights-sha256")
@@ -125,10 +124,7 @@ def build_classifier(args):
     classifier = load_smallcnn_classifier(
         args.weights, args.weights_sha256, device=args.device
     )
-    descriptor = build_classifier_descriptor(
-        CLASSIFIER_ACTUAL, weight_sha256=args.weights_sha256,
-        device=args.device,
-    )
+    descriptor = derive_classifier_descriptor(classifier, CLASSIFIER_ACTUAL)
     return classifier, CLASSIFIER_ACTUAL, descriptor
 
 

@@ -261,9 +261,14 @@ class SmallCNNClassifier(object):
     Each instance owns its model; no state is shared across instances unless
     the caller explicitly shares a model object. The input crop is never
     mutated.
+
+    ``weight_sha256`` is read-only provenance: it is set **only** by
+    :func:`load_smallcnn_classifier` from the digest that
+    :func:`verify_weight_file` computed and matched. An unverified or
+    caller-asserted digest is never stored here.
     """
 
-    def __init__(self, model, torch_module, device):
+    def __init__(self, model, torch_module, device, weight_sha256=None):
         if model is None:
             raise SmallCNNError("a loaded model is required")
         if torch_module is None:
@@ -273,13 +278,31 @@ class SmallCNNClassifier(object):
                 "device must be one of %r, got %r"
                 % (list(_SUPPORTED_DEVICES), device)
             )
+        if weight_sha256 is not None:
+            if not isinstance(weight_sha256, str) or len(weight_sha256) != 64:
+                raise SmallCNNWeightError(
+                    "verified weight SHA-256 must be a 64-character hex digest"
+                )
+            try:
+                int(weight_sha256, 16)
+            except ValueError:
+                raise SmallCNNWeightError(
+                    "verified weight SHA-256 must be hexadecimal"
+                )
+            weight_sha256 = weight_sha256.lower()
         self._model = model
         self._torch = torch_module
         self._device = device
+        self._weight_sha256 = weight_sha256
 
     @property
     def device(self):
         return self._device
+
+    @property
+    def weight_sha256(self):
+        """The verified weight digest, or ``None`` when it was not verified."""
+        return self._weight_sha256
 
     def __call__(self, crop):
         nchw = preprocess_crop(crop)
@@ -314,7 +337,7 @@ def load_smallcnn_classifier(
         isinstance(weight_path, str) and not weight_path.strip()
     ):
         raise SmallCNNWeightError("an explicit weight path is required")
-    verify_weight_file(weight_path, expected_sha256)
+    verified_sha256 = verify_weight_file(weight_path, expected_sha256)
     torch_mod = torch_module if torch_module is not None else _import_torch()
     _resolve_device(torch_mod, device)
     if model_factory is not None:
@@ -356,7 +379,9 @@ def load_smallcnn_classifier(
         if cuda_method is None:
             raise SmallCNNDeviceError("model has no cuda()")
         model = cuda_method()
-    classifier = SmallCNNClassifier(model, torch_mod, device)
+    classifier = SmallCNNClassifier(
+        model, torch_mod, device, weight_sha256=verified_sha256
+    )
     # Rebind the (possibly device-moved) model so CPU/CUDA paths stay exact.
     classifier._model = model
     return classifier
