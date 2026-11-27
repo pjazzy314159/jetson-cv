@@ -9,9 +9,12 @@ frames / 135 overwritten with a 60 ms consumer delay). Camera-independent
 ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`).
 Continuous live runtime integration is not yet implemented. Real ROI
 annotation/configuration is not implemented, and the crop geometry is not
-integrated into continuous live CSI acquisition or B2 inference. B2 live
-inference is not implemented. End-to-end parking monitoring is not
-verified. Do not confuse replay metrics with live performance.
+integrated into continuous live CSI acquisition or B2 inference. The
+crop→cadence→B2→classifier chain **is** implemented and host-verified for
+ordered still-image sequences (Phase 4.7B), but not wired to the CSI
+acquisition path. B2 live inference is not implemented. End-to-end parking
+monitoring is not verified. Do not confuse replay metrics with live
+performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
@@ -19,7 +22,7 @@ verified. Do not confuse replay metrics with live performance.
 | 2 | Parking-space ROI configuration | Partially implemented (schema + crop geometry + annotation tool) | Versioned normalized-coordinate schema v1 + validator (polygon geometry, self-intersection, duplicate IDs), Phase 4.6B `cropping.py` (ROI→bbox→max-side-150 BGR crop), and Phase 4.6C local annotation tool (`tools/roi_annotator/`, reference image only); no real ROI polygons supplied, no calibrated deployment camera, no masking/rectification |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
-| 5 | Occupancy classifier | Partially implemented (offline adapter + bounded Nano parity) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; SmallCNN runtime adapter implemented offline with hash-verified loader (Windows fake-torch tests); Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); TensorRT engine provenance NOT VERIFIED |
+| 5 | Occupancy classifier | Partially implemented (adapter + host pipeline) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; hash-verified loader; Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); driven end-to-end by the Phase 4.7B image-sequence replay on synthetic frames (host only); TensorRT engine provenance NOT VERIFIED |
 | 6 | Per-space state manager | Partially implemented (offline only) | Per-slot B2 state + audit counters exist offline (immutable, transactional); replay-only today; live state/event wiring: planned |
 | 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); live audit loop: planned |
 | 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |

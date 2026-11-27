@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7B host image-sequence runtime
+
+- fix (Phase 4.7A defect): `AcquisitionWorker` now closes its mailbox on every
+  termination path (normal stop, read failure, EOF, unexpected producer
+  exception, and even when `source.close()` raises, which is recorded as
+  `cleanup_error`), so a consumer blocked in `consume(None)` is always
+  released. `LatestFrameMailbox.consume()` waits in a predicate loop with a
+  monotonic deadline, so spurious notifications cannot end an indefinite wait
+  and a finite timeout stays bounded. +9 regression tests.
+- feat: `src/jetson_cv/runtime/image_replay.py` — `ImageSequenceFrameSource`
+  (explicit ordered manifest, lazy OpenCV, BGR uint8 validation, consistent
+  dimensions, explicit EOF) and `run_image_replay()` wiring ROI validation →
+  existing crop engine → `frame_stride` cadence → one B2 controller per slot →
+  classifier → deterministic JSON report. Positions/classes/counters per
+  observation; per-slot errors are collected rather than aborting the run.
+- feat: `tools/image_replay.py` — host CLI (manifest, ROI, stride, optional
+  verified SmallCNN weights, out file, optional preview directory).
+- test: `tests/unit/test_image_replay.py` — 26 cases (source validation,
+  ordering/EOF, first observation, retained, change, periodic audit, two
+  independent slots, stride, size mismatch, invalid ROI, degenerate ROI,
+  classifier failure/invalid prediction, determinism, CLI behaviour).
+- evidence: two identical test-double runs are byte-identical
+  (`sha256 c1276c79…b87f`), and a run with the real `cls_full.pt`
+  (`actual_smallcnn`, SHA verified) produces the same invocation pattern on
+  synthetic 320×240 fixtures. Report:
+  `reports/consolidation/phase47b_image_replay.md`.
+- Device verification NOT RUN — intentionally host-only. No CSI, no Jetson,
+  no threshold/cadence/model tuning, no accuracy claim (no ground-truth
+  labels; no real full-scene sequence available host-side).
+
 ## 2026-11-26 — Phase 4.7A continuous CSI runtime + bounded frame handoff
 
 - feat: `src/jetson_cv/runtime/mailbox.py` — `LatestFrameMailbox`, a

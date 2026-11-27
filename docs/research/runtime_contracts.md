@@ -51,6 +51,7 @@ system:
 | `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
 | `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
 | `src/jetson_cv/runtime/live.py` | `AcquisitionWorker`: continuous acquisition into the mailbox, with telemetry | Implemented (host tests + bounded Nano run, Phase 4.7A) |
+| `src/jetson_cv/runtime/image_replay.py` | Ordered image manifest → ROI crop → `frame_stride` cadence → B2 per slot → classifier | Implemented, host-only (26 tests; synthetic fixtures) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
 | `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
@@ -325,6 +326,46 @@ a fast consumer, and 302 frames / 167 consumed / 135 overwritten with a 60 ms
 consumer delay; accounting held (`consumed + overwritten = acquired`), buffer
 max depth stayed 1, no read failures, clean shutdown.
 See `reports/device_audit/phase47a_live_buffer.md`.
+
+## 4d. Host image-sequence replay (Phase 4.7B)
+
+`runtime/image_replay.py` wires the existing pieces into the first end-to-end
+slot pipeline, for **still images only** (no camera, no Jetson):
+
+```text
+ordered manifest -> ImageSequenceFrameSource -> ROI validation
+                 -> cropping.roi_to_classifier_crop -> frame_stride cadence
+                 -> one B2SlotController per slot -> classifier -> JSON report
+```
+
+- `ImageSequenceFrameSource` takes an explicit ordered list of paths (a bare
+  string is rejected: it has no defined order) and decodes lazily in `open()`
+  (OpenCV imported there). Frames are validated as BGR `uint8`, must share one
+  size, and that size must equal the ROI `reference_frame` exactly. Indices are
+  source-owned; `capture_timestamp` comes from the injected clock and
+  `source_timestamp` is always `None` (a still carries no capture instant).
+- `run_image_replay(...)` uses `frame_stride` cadence only, one controller per
+  slot, the frozen B2 policy unchanged, and the existing crop engine (no
+  duplicated geometry). Per-observation output records the frame index and
+  path, slot ID, ROI pixel bounds, crop size, change score, invocation reason,
+  prediction, state and counters; errors are collected, not raised, so one bad
+  slot does not abort the replay.
+- Classifiers are explicitly labelled: `actual_smallcnn` (only when the weight
+  file loads and its SHA-256 verifies) or `injected_test_double`
+  (`MeanIntensityTestClassifier`, a deterministic brightness rule that is not a
+  model). Test-double predictions are never accuracy.
+- Reports are deterministic for identical inputs, and are flagged
+  `timestamps_are_synthetic: true` / `deterministic_replay: true`.
+
+`tools/image_replay.py` runs it from the command line
+(`--manifest`, `--roi`, `--stride`, optional `--weights`/`--weights-sha256`,
+`--device`, `--out`, `--preview-dir`). It writes nothing unless `--out` or
+`--preview-dir` is given.
+
+Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
+`reports/consolidation/phase47b_image_replay.md`. **No real full-scene parking
+sequence exists on the host**, so this validates the pipeline shape, not
+real-scene recognition; device verification was intentionally not run.
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

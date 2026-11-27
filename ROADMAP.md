@@ -64,14 +64,23 @@ Single canonical plan. Historical thesis plans are superseded (see
 - [ ] Live runtime frame acquisition + stable buffering — acquisition and
   bounded (capacity-1) handoff implemented and Nano-verified in Phase 4.7A
   (`AcquisitionWorker` + `LatestFrameMailbox`); the crop→B2 consumer loop is
+  implemented host-side for image sequences in Phase 4.7B, live CSI wiring
   still pending.
 - [x] Phase 4.7A continuous CSI runtime + bounded frame handoff
   (`runtime/mailbox.py`, `runtime/live.py`, `tools/csi_live_smoke.py`):
   single-slot thread-safe handoff with overwrite accounting, single-use
   producer worker with honest stop-timeout reporting, structured telemetry
-  from measured timestamps. 36 host tests; Nano runs 301 frames/0 overwrites
-  and 302 frames/135 overwrites (slot capacity 1), clean shutdown. Acquisition
-  only — no ROI, no B2/SmallCNN inference.
+  from measured timestamps. 36 host tests at the time; Nano runs 301
+  frames/0 overwrites and 302 frames/135 overwrites (capacity 1), clean
+  shutdown. Acquisition only — no ROI, no B2/SmallCNN inference.
+- [x] Phase 4.7B host image-sequence runtime (`runtime/image_replay.py`,
+  `tools/image_replay.py`): ordered manifest → frame source → ROI validation →
+  existing crop engine → `frame_stride` cadence → one B2 controller per slot →
+  injected test double or verified SmallCNN → deterministic JSON report.
+  26 host tests, two generation runs, plus a real-SmallCNN run on synthetic
+  frames (no accuracy claim). Device verification NOT RUN — intentionally
+  host-only. Also fixed the 4.7A mailbox lifecycle defect (mailbox closed on
+  every termination path; predicate-loop `consume`).
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).

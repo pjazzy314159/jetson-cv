@@ -38,7 +38,11 @@ ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
 from the CNR-EXT patch inventory and host-tested only.
 Pending: camera-specific ROI coordinates/annotation (no real polygons exist;
 the camera is not mounted for deployment), and live CSI → crop → B2
-integration. This does not constitute integrated live parking monitoring.
+integration. The crop → cadence → B2 → classifier chain itself is implemented
+and host-verified on ordered still images (Phase 4.7B, synthetic fixtures; no
+real full-scene sequence available, no accuracy claim), but it is not yet
+wired to the CSI acquisition path. This does not constitute integrated live
+parking monitoring.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
@@ -94,7 +98,7 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 623 tests, consistency audit clean.
+- Full offline gate green: 658 tests, consistency audit clean.
 
 ## Current limitations
 
@@ -103,8 +107,11 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Gated replay is offline. CSI capture adapter: bounded 30-frame smoke test
   passed (Phase 4.5A). Continuous acquisition + capacity-1 frame handoff:
   Nano-verified (Phase 4.7A). ROI-to-bbox crop geometry: implemented and
-  host-tested (Phase 4.6B). Camera-specific ROI annotation and live B2
-  integration: not implemented. End-to-end parking monitoring: not verified.
+  host-tested (Phase 4.6B). Full crop→cadence→B2→classifier chain: host-only
+  image-sequence verification on synthetic fixtures (Phase 4.7B; no real
+  full-scene sequence, no ground truth). Camera-specific ROI annotation and
+  live CSI→B2 wiring: not implemented. End-to-end parking monitoring: not
+  verified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
 - MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.
