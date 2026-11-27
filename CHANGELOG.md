@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-11-27 — Phase 4.7F portable error boundaries and provenance completeness
+
+- fix: rejected explicit `image_labels`, missing manifest images and invalid
+  manifest entries no longer echo raw values; errors name the frame index and a
+  sanitized portable reference only (no drive letters, usernames, home
+  directories, temporary roots or UNC shares). A third leak was found and fixed:
+  `run_image_replay()` hashed images before `open()` validated existence, so a
+  missing file surfaced as a raw `FileNotFoundError`; the source now opens first
+  and hashing happens inside the guarded block.
+- fix: `sanitize_image_ref()` checks control characters on the raw value before
+  trimming, so leading/trailing `\t`/`\n`/NUL are rejected instead of stripped;
+  ordinary relative normalizations are unchanged.
+- fix: a reproducible `actual_smallcnn` descriptor now requires the verified
+  weight SHA **and** an explicit `cpu`/`cuda` device. Auto-building without them
+  yields `{"opaque": true}` (non-reproducible); supplying such a descriptor
+  explicitly is rejected. `compute_run_identity()` validates every descriptor
+  and rejects `NaN`/`Infinity`, so direct callers cannot bypass validation.
+- fix: event validation now requires the ordinal encoded in `image_id` to equal
+  the event's `frame_index` (schema version and event-id algorithm unchanged).
+- test: +52 host cases (`tests/unit/test_portable_errors.py`).
+- evidence: `reports/consolidation/phase47f_portable_errors.md`. Device
+  verification NOT RUN — intentionally host-only.
+
 ## 2026-11-27 — Phase 4.7E replay accounting and event identity invariants
 
 - fix: frame accounting uses mutually exclusive dispositions. `frames_attempted`

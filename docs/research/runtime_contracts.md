@@ -434,7 +434,17 @@ Deterministic identity:
 - The classifier descriptor is validated against its kind and, where safely
   inspectable, against the actual object (the test-double threshold must match);
   malformed, non-finite, kind-mismatched or unverifiable descriptors are
-  rejected rather than silently replaced.
+  rejected rather than silently replaced. `build_classifier_descriptor()`
+  degrades to `{"opaque": true}` when it cannot describe the classifier, while
+  `validate_classifier_descriptor()` rejects a supplied descriptor that claims
+  more than it can support; `compute_run_identity()` validates every descriptor,
+  so direct callers cannot bypass the check. A reproducible `actual_smallcnn`
+  descriptor needs the verified weight SHA **and** an explicit `cpu`/`cuda`
+  device.
+- Error messages are portable: rejected labels and missing files are reported by
+  frame index and sanitized reference only, and content hashing happens after the
+  existence check, so no raw absolute path can reach an exception, report, event
+  or CLI message.
 
 Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
 observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame

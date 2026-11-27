@@ -110,6 +110,14 @@ Single canonical plan. Historical thesis plans are superseded (see
   contiguous indices, frame monotonicity, one event per frame/slot and ROI
   slot order; classifier descriptors are validated against their kind and the
   actual object. Host only.
+- [x] Phase 4.7F portable error boundaries + provenance completeness
+  (`runtime/events.py`, `runtime/image_replay.py`): rejected labels, missing
+  images and invalid entries report a frame index and sanitized reference only
+  (hash-after-open ordering fixed); `sanitize_image_ref` rejects control
+  characters on the raw value; a reproducible `actual_smallcnn` descriptor now
+  requires the weight SHA **and** an explicit device, and
+  `compute_run_identity` validates every descriptor; event `image_id` ordinals
+  must match `frame_index`. Host only.
 - [ ] Real ROI annotation for the deployment camera + visual overlay review
   (schema, validator, crop geometry, and the Phase 4.6C local annotation tool
   exist; the camera is not mounted, so no real polygons are produced).
