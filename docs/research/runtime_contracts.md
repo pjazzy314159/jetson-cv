@@ -52,6 +52,9 @@ system:
 | `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
 | `src/jetson_cv/runtime/live.py` | `AcquisitionWorker`: continuous acquisition into the mailbox, with telemetry | Implemented (host tests + bounded Nano run, Phase 4.7A) |
 | `src/jetson_cv/runtime/image_replay.py` | Ordered image manifest → ROI crop → `frame_stride` cadence → B2 per slot → classifier → status-tagged report | Implemented, host-only (26 tests; synthetic fixtures) |
+| `src/jetson_cv/runtime/classifier_binding.py` | Shared classifier primitives (`CLASSIFIER_*`, `CountingClassifierWrapper`, `derive/bind/validate_classifier_descriptor`) re-exported by `image_replay` | Implemented, host-only (Phase 4.8B; lazy concrete-type imports, no heavy deps) |
+| `src/jetson_cv/runtime/errors.py` | Neutral `ImageSequenceError` shared by replay and processor | Implemented, host-only (Phase 4.8B) |
+| `src/jetson_cv/runtime/live_consumer.py` | `LiveFrameConsumer`: synchronous mailbox → `FrameProcessor` loop with canonical live IDs, overwrite-aware cadence, bounded summary | Implemented, host-only (Phase 4.8B, 22 tests; synthetic frames, no camera) |
 | `src/jetson_cv/runtime/state.py` | `SlotStateManager`: last confirmed class per slot, transition classification | Implemented (28 pure-Python tests) |
 | `src/jetson_cv/runtime/events.py` | Event schema v1, deterministic run fingerprint and event IDs, JSONL writer | Implemented (with replay tests) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
@@ -500,6 +503,47 @@ events are preserved.
 Evidence: `reports/consolidation/phase47c_slot_events.md` and
 `phase47d_replay_provenance.md` (historical formats; `path`/`image` fields) plus
 `phase47e_invariants.md` (current format and invariants).
+
+## 4f. Live-frame consumer (Phase 4.8B, host-only)
+
+`runtime/live_consumer.py` connects an existing `LatestFrameMailbox` to an
+existing `FrameProcessor` without owning either side:
+
+```text
+AcquisitionWorker (producer thread) -> LatestFrameMailbox (capacity 1)
+                                    -> LiveFrameConsumer.run() (calling thread)
+                                    -> FrameProcessor.process_frame()
+```
+
+Ownership: the application/test owns the worker, mailbox, processor, and
+consumer. The consumer never opens a camera, starts/stops/joins a worker,
+closes the mailbox, reads files, or creates threads. `run()` is synchronous;
+`AcquisitionWorker` remains the only producer thread.
+
+Identity: `image_id` is the canonical `f<ordinal>-<12hex>` from
+`events.image_id(frame.index, sha256(shape|dtype|pixels))`; `image_ref` is the
+portable logical reference `live/frame_NNNNNN` (relative, never a path, never
+implying persistence). Non-`Frame` payloads raise `TypeError`; size/ordinal
+violations raise via `FrameProcessor` — never silently repaired.
+
+Cadence: overwrites are not failures. The sampler keys on source index
+(`frame_stride` due iff `index % stride == 0`); skipped indices yield no
+observation and never increment `failed_reads` (`note_failed_read()` is not
+called for skips). Order is preserved, nothing duplicates, and stride semantics
+match replay on the surviving subsequence.
+
+Reporting: bounded `summary()` only (`frames_consumed/processed/failed`,
+`mailbox_overwritten`, `classifier_invocations`,
+`observations_due/succeeded/failed`, `events_emitted`, `callback_errors`,
+`status`, `producer_error`, `last_error`); no replay-only counters and no
+retained per-frame records. `status` is `completed` (closed + drained, no
+producer error), `interrupted` (`stop_event` set), or `producer_failed`
+(`run(worker=...)` snapshot shows `last_error`/`cleanup_error`/`read_failures`
+— never hidden as clean). Frame-result failures continue; `process_frame` and
+callback exceptions are counted and re-raised.
+
+Evidence: `reports/consolidation/phase48b_live_frame_consumer.md` (22 host
+tests, synthetic frames; device NOT RUN).
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

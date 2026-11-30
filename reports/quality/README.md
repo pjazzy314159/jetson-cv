@@ -1,13 +1,13 @@
-# Quality report — 2026-11-30 (research/phase48a-shared-frame-core; not merged)
+# Quality report — 2026-11-30 (research/phase48b-live-frame-consumer; not merged)
 
 ## Command
 
-`.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch" --junitxml=reports/quality/junit.xml`
+`.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch" --junitxml=C:\Users\tandu\AppData\Local\Temp\junit_48b.xml`
 
 ## Result
 
-- **Result: 927 passed** (819 unit, 108 integration; 1 test deselected: `test_reference_architecture_structure_real_torch` due to Windows Application Control blocking `.venv\Lib\site-packages\torch\lib\shm.dll`). Unit: 819 (benchmark_generators 4, cadence 33, classifier_binding 29, conformance_helpers 92, controller 31, cropping 65, csi_frame_source 32, event_schema 36, frame_processor 8, frame_source 30, geometry 8, hardening 28, image_replay 26, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 108 (cli 18, consistency 5, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 927. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
-- Machine XML: `reports/quality/junit.xml`.
+- **Result: 949 passed** (841 unit, 108 integration; 1 test deselected: `test_reference_architecture_structure_real_torch` due to Windows Application Control blocking `.venv\Lib\site-packages\torch\lib\shm.dll`). Unit: 841 (benchmark_generators 4, cadence 33, classifier_binding 29, conformance_helpers 92, controller 31, cropping 65, csi_frame_source 32, event_schema 36, frame_processor 8, frame_source 30, geometry 8, hardening 28, image_replay 26, live_consumer 22, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 108 (cli 18, consistency 5, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 949. Counts verified programmatically from the temporary JUnit (`C:\Users\tandu\AppData\Local\Temp\junit_48b.xml`) testcase classnames (see reports/consolidation/count_tests.py).
+- Machine XML (this pass, temporary): `C:\Users\tandu\AppData\Local\Temp\junit_48b.xml`. Committed `reports/quality/junit.xml` remains the Phase 4.8A evidence (927 tests); it is intentionally not overwritten in this pass.
 
 ## Coverage by acceptance area
 

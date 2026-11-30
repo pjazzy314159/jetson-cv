@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-11-30 — Phase 4.8B live frame consumer (host-only)
+
+- dep: extracted shared classifier primitives into `runtime/classifier_binding.py`
+  (`CLASSIFIER_*`, `CountingClassifierWrapper`, `derive/bind/validate_classifier_descriptor`;
+  lazy concrete-type imports, no heavy deps) and the shared exception into
+  `runtime/errors.py` (`ImageSequenceError`). `image_replay.py` re-exports both
+  paths; `processor.py` now depends on the neutral modules instead of the
+  replay-named module. Messages and categories unchanged.
+- feat: added `runtime/live_consumer.py` (`LiveFrameConsumer`) wiring
+  `LatestFrameMailbox` → `FrameProcessor` synchronously in the calling thread.
+  Canonical live IDs (`frame.index` + SHA-256 over shape/dtype/pixels) and
+  portable logical refs (`live/frame_NNNNNN`); overwrites are not failed reads
+  (sampler keys on source index; `note_failed_read()` never called for skips);
+  bounded summary with `completed/interrupted/producer_failed` status; invalid
+  frames rejected, never repaired; no camera/files/threads/ownership taken.
+- test: +22 host cases (`tests/unit/test_live_consumer.py`) covering boundary
+  re-exports/binding/no-circular/subprocess heavy-import freedom plus all 18
+  live areas (end-to-end, order, overwrites, IDs/refs, cadence skips, B2/state,
+  events, counters, closure drain/wait, EOF/exception surfacing, callback
+  errors, invalid metadata, no duplicates, bounded retention, py36/import
+  boundaries, lifecycle/interruption).
+- evidence: `reports/consolidation/phase48b_live_frame_consumer.md`; quality
+  949 passed (841 unit + 108 integration; 1 deselected). Device verification
+  NOT RUN — intentionally host-only.
+
 ## 2026-11-27 — Phase 4.7G runtime classifier descriptor binding
 
 - fix: reproducibility claims are now bound to the actual classifier object

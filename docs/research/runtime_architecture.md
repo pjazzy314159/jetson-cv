@@ -18,7 +18,7 @@ performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
-| 1 | Camera / video input | Partially implemented (CSI adapter + bounded handoff) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A); `AcquisitionWorker` + capacity-1 `LatestFrameMailbox` provide continuous acquisition with measured overwrite telemetry (Phase 4.7A, Nano-verified). Continuous *integration* (crop→B2 loop) still pending; CSI streamer `app.py` remains unused by the runtime |
+| 1 | Camera / video input | Partially implemented (CSI adapter + bounded handoff) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A); `AcquisitionWorker` + capacity-1 `LatestFrameMailbox` provide continuous acquisition with measured overwrite telemetry (Phase 4.7A, Nano-verified). Host-testable live-frame consumer (`LiveFrameConsumer` → `FrameProcessor`, Phase 4.8B, host-only, synthetic frames) wires the mailbox to the shared per-frame core without camera/files; CSI streamer `app.py` remains unused by the runtime |
 | 2 | Parking-space ROI configuration | Partially implemented (schema + crop geometry + annotation tool) | Versioned normalized-coordinate schema v1 + validator (polygon geometry, self-intersection, duplicate IDs), Phase 4.6B `cropping.py` (ROI→bbox→max-side-150 BGR crop), and Phase 4.6C local annotation tool (`tools/roi_annotator/`, reference image only); no real ROI polygons supplied, no calibrated deployment camera, no masking/rectification |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
@@ -184,6 +184,27 @@ indices 0-29, monotonic timestamps, clean close, exit 0). Evidence:
 `reports/device_audit/phase45a_csi_smoke.md` +
 `reports/device_audit/phase45a_csi_smoke.json`. Capture smoke test only; no
 FPS, latency, power, ROI, B2 live inference, or deployment claim.
+
+## Phase 4.8B live-frame consumer (host-only, 2026-11-30)
+
+Host-testable wiring `AcquisitionWorker -> LatestFrameMailbox -> LiveFrameConsumer
+-> FrameProcessor` is implemented and tested with synthetic frames only (no CSI,
+no Jetson). `LiveFrameConsumer` (`src/jetson_cv/runtime/live_consumer.py`) is a
+synchronous single-consumer loop owned by the caller: it never opens cameras,
+starts workers, closes mailboxes, reads files, or creates threads. Frame
+identity is canonical (`frame.index` + SHA-256 over shape/dtype/pixels →
+`f<ordinal>-<12hex>`; logical ref `live/frame_NNNNNN`, never a path). Overwritten
+mailbox frames are not decode failures: the cadence sampler keys on source
+index (`index % stride == 0`), `note_failed_read()` is never called for skips,
+and stride semantics match replay on the surviving subsequence. Bounded summary
+(`frames_consumed/processed/failed`, `mailbox_overwritten`,
+`classifier_invocations`, `observations_due/succeeded/failed`,
+`events_emitted`, `callback_errors`, `status`, `producer_error`, `last_error`);
+replay-only counters are not reported. Producer failure (via `run(worker=...)`),
+interruption (`stop_event`), closure drain, callback errors, and invalid-frame
+rejection are defined and tested (22 host tests). Evidence:
+`reports/consolidation/phase48b_live_frame_consumer.md`. Device verification
+NOT RUN — intentionally host-only.
 
 ## Suggested order (live baseline before B3)
 
