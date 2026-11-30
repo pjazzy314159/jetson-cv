@@ -8,7 +8,7 @@ states and classifier outputs across policies. Trigger decisions label-blind
 recall, F1 (= Macro-F1 for the binary task), state_flips,
 false_transition_rate, retained_wrong_rate, labelled_transitions, missed_rate.
 
-## Latency methodology (10-step, see 03_RESEARCH_AND_METRICS_SPEC.md)
+## Latency methodology (10-step, detailed below)
 
 1. Pin model hash, code SHA, config, dataset manifest. 2. Fix resolution,
    batch (=1 for realtime), backend, precision, thresholds. 3. Warmup, record
