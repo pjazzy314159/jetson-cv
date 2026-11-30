@@ -79,3 +79,11 @@ torchvision-src/
 
 
 /build-sources
+
+# =========================
+# Local-only protected paths (untracked, keep on disk; see hygiene report)
+# =========================
+/LAB.lnk
+/lesson/3. track_bar.py
+/pytorch/
+/reports/device_audit/raw/work_par_fp16.bin
