@@ -111,6 +111,13 @@ class FrameProcessor(object):
     """Reusable per-frame ROI -> cadence -> B2 -> classifier -> state -> event core.
 
     Not thread-safe: one consumer thread should own and call :meth:`process_frame`.
+
+    Events are retained by default for replay. For streaming, provide an
+    ``event_sink(event)`` and set ``retain_events=False``. The sink is called
+    synchronously once per event in sequence order. A raised exception
+    propagates and stops the processor permanently, without retrying the
+    delivery. The emitted count includes only events whose sink call returned
+    successfully (or events emitted without a sink).
     """
 
     def __init__(
@@ -123,6 +130,8 @@ class FrameProcessor(object):
         run_fingerprint=None,
         stride=1,
         preview_writer=None,
+        event_sink=None,
+        retain_events=True,
     ):
         if classifier_kind not in (CLASSIFIER_ACTUAL, CLASSIFIER_TEST_DOUBLE):
             raise ImageSequenceError(
@@ -139,6 +148,10 @@ class FrameProcessor(object):
             raise ValueError("run_id must be a non-empty string")
         if not isinstance(run_fingerprint, str) or not run_fingerprint.strip():
             raise ValueError("run_fingerprint must be a non-empty string")
+        if event_sink is not None and not callable(event_sink):
+            raise ValueError("event_sink must be callable")
+        if not retain_events and event_sink is None:
+            raise ValueError("disabling event retention requires an event_sink")
 
         from .b2 import B2SlotController
         from .state import SlotStateManager
@@ -171,6 +184,10 @@ class FrameProcessor(object):
         self._states = SlotStateManager(list(self._config.slot_ids))
 
         self._events = []
+        self._events_emitted = 0
+        self._event_sink = event_sink
+        self._retain_events = retain_events
+        self._event_sink_failed = False
         self._observations_due = 0
         self._observations_succeeded = 0
         self._observations_failed = 0
@@ -206,6 +223,8 @@ class FrameProcessor(object):
 
     def process_frame(self, frame, image_id, image_ref):
         """Process one decoded ``Frame`` and return a :class:`FrameProcessResult`."""
+        if self._event_sink_failed:
+            raise RuntimeError("processor cannot continue after an event sink failure")
         if not isinstance(frame, Frame):
             raise TypeError("frame must be a Frame instance, got %r" % (type(frame).__name__,))
         if self._last_frame_index is not None and frame.index <= self._last_frame_index:
@@ -306,13 +325,21 @@ class FrameProcessor(object):
                     frame.index,
                 )
                 event = make_event(
-                    self._run_id, self._run_fingerprint, len(self._events),
+                    self._run_id, self._run_fingerprint, self._events_emitted,
                     frame.index, image_id, image_ref, slot_id,
                     transition.event_type, transition.previous,
                     transition.current, result.reason,
                     result.observation_index, self._classifier_kind,
                 )
-                self._events.append(event)
+                if self._event_sink is not None:
+                    try:
+                        self._event_sink(dict(event))
+                    except BaseException:
+                        self._event_sink_failed = True
+                        raise
+                self._events_emitted += 1
+                if self._retain_events:
+                    self._events.append(event)
                 frame_events.append(event)
 
         if self._preview_writer is not None:
@@ -344,7 +371,13 @@ class FrameProcessor(object):
         )
 
     def events(self):
+        """Return a copy of the retained event list."""
         return list(self._events)
+
+    @property
+    def events_emitted(self):
+        """Total successfully emitted events, including unretained events."""
+        return self._events_emitted
 
     def observation_counters(self):
         return {

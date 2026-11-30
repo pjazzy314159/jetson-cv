@@ -52,7 +52,7 @@ image read:
 - the ``ObservationCadenceSampler`` inside ``FrameProcessor`` advances on the
   **source frame index** (``frame_stride`` emits for ``index % stride == 0``),
   not on the number of consumed frames;
--491: the consumer never calls ``note_failed_read()`` for skipped indices --
+- the consumer never calls ``note_failed_read()`` for skipped indices --
   that counter is reserved for genuine source decode failures (as in replay);
 - skipped indices simply never produce an observation; chronological order is
   preserved (the mailbox delivers surviving frames in publish order and
@@ -77,11 +77,15 @@ counters are reported:
 - ``mailbox_overwritten``: ``mailbox.overwritten`` at summary time;
 - ``classifier_invocations``, ``observations_due``, ``observations_succeeded``,
   ``observations_failed``: from ``FrameProcessor.observation_counters()``;
-- ``events_emitted``: ``len(processor.events())``;
+- ``events_emitted``: the processor's total successfully emitted events,
+  independent of retained history;
 - ``callback_errors``: ``on_result`` callbacks that raised;
-- ``status``: ``completed`` | ``interrupted`` | ``producer_failed``;
-- ``producer_error``: worker ``last_error``/``cleanup_error`` when present;
-- ``last_error``: last frame-processing or callback error text.
+- ``status``: ``idle`` before the first run, ``running`` during the loop,
+  ``completed`` after a drain or frame limit, ``interrupted`` after a stop
+  request, ``producer_failed`` for a reported worker
+  failure, or ``failed`` when a consumer operation or worker snapshot raises;
+- ``producer_error``: observed worker failure text, including end of stream;
+- ``last_error``: exception text for a failed consumer session.
 
 Behaviour:
 
@@ -94,14 +98,16 @@ Behaviour:
   the counted failure;
 - an ``on_result`` exception increments ``callback_errors``, records
   ``last_error``, and is re-raised -- the frame was already counted;
+- a worker snapshot exception is recorded and re-raised; subsequent summaries
+  can inspect the failed session without calling the broken snapshot again;
 - mailbox closure: a pending frame still drains once, then ``consume()``
   returns ``None`` with ``mailbox.closed`` set and the loop ends;
 - producer failure: pass the worker as ``run(worker=...)``; when its snapshot
   reports ``last_error``/``read_failures``/``cleanup_error`` the summary
   reports ``status="producer_failed"`` with ``producer_error`` set -- a clean
   ``completed`` is never reported when the producer failed;
-- normal shutdown (mailbox closed and drained, no interruption, no producer
-  failure) reports ``status="completed"``;
+- a consumer failure is terminal and takes precedence over interruption;
+  interruption takes precedence over a reported producer failure;
 - consumer interruption (``stop_event`` set) ends the loop promptly with
   ``status="interrupted"``.
 
@@ -156,25 +162,16 @@ def make_live_image_ref(frame):
 
 def _worker_error_text(worker):
     """Return a producer error string from a worker snapshot, or None."""
-    snapshot_fn = getattr(worker, "snapshot", None)
-    if snapshot_fn is None or not callable(snapshot_fn):
-        return None
-    try:
-        snapshot = snapshot_fn()
-    except Exception:
-        return None
+    snapshot = worker.snapshot()
     if not isinstance(snapshot, dict):
-        return None
+        raise TypeError("worker.snapshot() must return a dict")
     last_error = snapshot.get("last_error")
     if last_error:
         return str(last_error)
     cleanup_error = snapshot.get("cleanup_error")
     if cleanup_error:
         return str(cleanup_error)
-    try:
-        read_failures = snapshot.get("read_failures", 0) or 0
-    except Exception:
-        read_failures = 0
+    read_failures = snapshot.get("read_failures", 0) or 0
     if read_failures:
         return "producer read failures: %r" % (read_failures,)
     return None
@@ -196,10 +193,10 @@ class LiveFrameConsumer(object):
             if not hasattr(mailbox, attribute):
                 raise ValueError(
                     "mailbox must provide %s()" % (attribute,))
-        for attribute in ("process_frame", "observation_counters", "events"):
+        for attribute in ("process_frame", "observation_counters", "events_emitted"):
             if not hasattr(processor, attribute):
                 raise ValueError(
-                    "processor must provide %s()" % (attribute,))
+                    "processor must provide %s" % (attribute,))
         if consume_timeout is not None:
             if isinstance(consume_timeout, bool):
                 raise ValueError("consume_timeout must be None or >= 0")
@@ -221,7 +218,8 @@ class LiveFrameConsumer(object):
         self._frames_failed = 0
         self._callback_errors = 0
         self._last_error = None
-        self._interrupted = False
+        self._status = "idle"
+        self._producer_error = None
 
     @property
     def mailbox(self):
@@ -249,32 +247,43 @@ class LiveFrameConsumer(object):
                 raise ValueError("max_frames must be a non-negative int or None")
         if stop_event is not None and not hasattr(stop_event, "is_set"):
             raise ValueError("stop_event must provide is_set() or be None")
+        if self._status == "failed":
+            raise RuntimeError("consumer cannot continue after a session failure")
+        self._status = "running"
+        try:
+            self._status = self._consume_frames(stop_event, max_frames)
+        except BaseException as exc:
+            self._record_failure(exc)
+            raise
+        return self.summary(worker=worker)
+
+    def _record_failure(self, exc):
+        self._status = "failed"
+        self._last_error = "%s: %s" % (type(exc).__name__, exc)
+
+    def _consume_frames(self, stop_event, max_frames):
         while True:
             if stop_event is not None and stop_event.is_set():
-                self._interrupted = True
-                break
+                return "interrupted"
             if max_frames is not None and self._frames_consumed >= max_frames:
-                break
+                return "completed"
             frame = self._mailbox.consume(timeout=self._consume_timeout)
             if frame is None:
                 if getattr(self._mailbox, "closed", False):
-                    break
+                    return "completed"
                 continue
             if not isinstance(frame, Frame):
-                self._last_error = (
+                raise TypeError(
                     "invalid frame type %r; expected Frame"
                     % (type(frame).__name__,))
-                raise TypeError(self._last_error)
             self._frames_consumed += 1
-            image_id = make_live_image_id(frame)
-            image_ref = make_live_image_ref(frame)
             try:
                 result = self._processor.process_frame(
-                    frame, image_id=image_id, image_ref=image_ref
+                    frame, image_id=make_live_image_id(frame),
+                    image_ref=make_live_image_ref(frame)
                 )
-            except Exception as exc:
+            except BaseException:
                 self._frames_failed += 1
-                self._last_error = "%s: %s" % (type(exc).__name__, exc)
                 raise
             if result.failed:
                 self._frames_failed += 1
@@ -283,22 +292,24 @@ class LiveFrameConsumer(object):
             if self._on_result is not None:
                 try:
                     self._on_result(result)
-                except Exception as exc:
+                except BaseException:
                     self._callback_errors += 1
-                    self._last_error = "%s: %s" % (type(exc).__name__, exc)
                     raise
-        return self.summary(worker=worker)
 
     def summary(self, worker=None):
         """Return bounded live-session counters without retaining results."""
+        if worker is not None and self._status != "failed":
+            try:
+                producer_error = _worker_error_text(worker)
+            except BaseException as exc:
+                self._record_failure(exc)
+                raise
+            if producer_error is not None:
+                self._producer_error = producer_error
         obs = self._processor.observation_counters()
-        producer_error = _worker_error_text(worker) if worker is not None else None
-        if self._interrupted:
-            status = "interrupted"
-        elif producer_error is not None:
+        status = self._status
+        if self._producer_error is not None and status not in ("failed", "interrupted"):
             status = "producer_failed"
-        else:
-            status = "completed"
         return {
             "frames_consumed": self._frames_consumed,
             "frames_processed": self._frames_processed,
@@ -308,9 +319,9 @@ class LiveFrameConsumer(object):
             "observations_due": obs["observations_due"],
             "observations_succeeded": obs["observations_succeeded"],
             "observations_failed": obs["observations_failed"],
-            "events_emitted": len(self._processor.events()),
+            "events_emitted": self._processor.events_emitted,
             "callback_errors": self._callback_errors,
             "status": status,
-            "producer_error": producer_error,
+            "producer_error": self._producer_error,
             "last_error": self._last_error,
         }

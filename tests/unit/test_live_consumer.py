@@ -70,7 +70,7 @@ def _make_frame(index, left_val, right_val, width=200, height=100):
     )
 
 
-def _make_processor(stride=1, classifier=None):
+def _make_processor(stride=1, classifier=None, **event_options):
     from jetson_cv.runtime.image_replay import MeanIntensityTestClassifier
 
     roi_cfg = _two_slot_roi()
@@ -88,6 +88,7 @@ def _make_processor(stride=1, classifier=None):
         run_id=ident["run_id"],
         run_fingerprint=ident["run_fingerprint"],
         stride=stride,
+        **event_options
     )
 
 
@@ -235,9 +236,7 @@ def test_01_end_to_end_worker_mailbox_consumer_processor():
                       "frames_not_attempted"):
         assert forbidden not in summary
     assert proc.slot_states()["s2"] == 1
-    # Without the worker handle the same drain looks like a clean completion;
-    # callers that care about producer health must pass worker=.
-    assert consumer.summary()["status"] == "completed"
+    assert consumer.summary()["status"] == "producer_failed"
 
 
 def test_02_ordered_delivery_when_no_frames_overwritten():
@@ -294,14 +293,9 @@ def test_04_deterministic_image_ids_and_logical_refs():
     f0_diff = _make_frame(0, 200, 240)
     assert live_frame_digest(f0) == live_frame_digest(f0_copy)
     assert live_frame_digest(f0) != live_frame_digest(f0_diff)
-    # Shape sensitivity: same raw bytes, different shape -> different digest.
     other_shape = Frame(index=0, capture_timestamp=1000.0,
-                        image=np.zeros((50, 400, 3), dtype=np.uint8))
+                        image=f0.image.reshape(50, 400, 3))
     assert live_frame_digest(f0) != live_frame_digest(other_shape)
-    # Dtype sensitivity.
-    as_u16 = Frame(index=5, capture_timestamp=1000.0,
-                   image=np.zeros((100, 200, 3), dtype=np.uint8))
-    assert len(live_frame_digest(as_u16)) == 64
     img_id = make_live_image_id(f0)
     assert IMAGE_ID_PATTERN.match(img_id)
     assert img_id.startswith("f0000-")
@@ -322,6 +316,29 @@ def test_04_deterministic_image_ids_and_logical_refs():
         make_live_image_id("not-a-frame")
     with pytest.raises(TypeError):
         make_live_image_ref(None)
+
+
+def test_digest_distinguishes_pixel_dtype():
+    as_u8 = _make_frame(0, 20, 10)
+    as_u16 = _make_frame(0, 20, 10)
+    as_i8 = _make_frame(0, 20, 10)
+    # Exercise the digest header directly. Frame construction requires uint8.
+    as_u16.image = as_u16.image.astype(np.uint16)
+    as_i8.image = as_i8.image.astype(np.int8)
+    np.testing.assert_array_equal(as_u8.image, as_u16.image)
+    assert live_frame_digest(as_u8) != live_frame_digest(as_u16)
+    assert as_u8.image.tobytes() == as_i8.image.tobytes()
+    assert live_frame_digest(as_u8) != live_frame_digest(as_i8)
+
+
+def test_digest_uses_logical_pixels_for_noncontiguous_arrays():
+    view = _make_img(200, 10)[:, ::-1, :]
+    contiguous = view.copy()
+    assert not view.flags.c_contiguous
+    assert contiguous.flags.c_contiguous
+    first = Frame(index=0, capture_timestamp=1000.0, image=view)
+    second = Frame(index=0, capture_timestamp=1000.0, image=contiguous)
+    assert live_frame_digest(first) == live_frame_digest(second)
 
 
 def test_05_cadence_across_skipped_indices():
@@ -503,9 +520,7 @@ def test_12_producer_exception_is_surfaced():
     assert summary["frames_consumed"] == 0
     assert summary["status"] == "producer_failed"
     assert "camera read failed" in summary["producer_error"]
-    # Without the worker handle the mailbox drain alone looks complete, but
-    # with the worker the failure must not be hidden.
-    assert consumer.summary()["status"] == "completed"
+    assert consumer.summary()["status"] == "producer_failed"
 
 
 def test_13_consumer_callback_exception():
@@ -522,6 +537,7 @@ def test_13_consumer_callback_exception():
     with pytest.raises(ValueError, match="sink failed"):
         consumer.run()
     summary = consumer.summary()
+    assert summary["status"] == "failed"
     assert summary["callback_errors"] == 1
     assert summary["frames_consumed"] == 1
     assert summary["frames_processed"] == 1
@@ -538,6 +554,8 @@ def test_14_invalid_frame_metadata_is_rejected():
     mailbox.close()
     with pytest.raises(TypeError):
         consumer.run()
+    assert consumer.summary()["status"] == "failed"
+    assert "invalid frame type" in consumer.summary()["last_error"]
     # Size mismatch against the ROI reference raises and counts as failed.
     mailbox2 = LatestFrameMailbox()
     proc2 = _make_processor()
@@ -548,6 +566,7 @@ def test_14_invalid_frame_metadata_is_rejected():
         consumer2.run()
     assert consumer2.summary()["frames_failed"] == 1
     assert consumer2.summary()["frames_consumed"] == 1
+    assert consumer2.summary()["status"] == "failed"
     assert consumer2.summary()["last_error"] is not None
 
 
@@ -595,6 +614,117 @@ def test_16_no_unbounded_frame_record_accumulation():
         "callback_errors", "status", "producer_error", "last_error"}
 
 
+def test_streaming_events_match_retained_events_without_accumulating():
+    mailbox = LatestFrameMailbox()
+    retained = _make_processor()
+    delivered = []
+    result_events = []
+    proc = _make_processor(event_sink=delivered.append, retain_events=False)
+    frames = iter(_make_frame(idx, *levels) for idx, levels in enumerate(
+        [(200, 10), (10, 240)] * 32))
+
+    def on_result(result):
+        result_events.extend(result.events)
+        assert proc.events() == []
+        publish_next()
+
+    def publish_next():
+        frame = next(frames, None)
+        if frame is None:
+            mailbox.close()
+            return
+        retained.process_frame(frame, make_live_image_id(frame), make_live_image_ref(frame))
+        mailbox.publish(frame)
+
+    consumer = LiveFrameConsumer(mailbox, proc, on_result=on_result)
+    publish_next()
+    summary = consumer.run()
+    assert summary["status"] == "completed"
+    assert summary["frames_processed"] == 64
+    assert summary["events_emitted"] == proc.events_emitted == 128
+    assert delivered == retained.events() == result_events
+    assert [event["event_index"] for event in delivered] == list(range(128))
+    assert len({event["event_id"] for event in delivered}) == 128
+
+
+def test_summary_uses_event_counter_without_reading_history(monkeypatch):
+    proc = _make_processor()
+    frame = _make_frame(0, 200, 10)
+    proc.process_frame(frame, make_live_image_id(frame), make_live_image_ref(frame))
+    assert len(proc.events()) == 2
+
+    def unexpected_history_read():
+        pytest.fail("summary read the event history")
+
+    monkeypatch.setattr(proc, "events", unexpected_history_read)
+    assert LiveFrameConsumer(LatestFrameMailbox(), proc).summary()["events_emitted"] == 2
+
+
+def test_disabling_event_retention_requires_a_callable_sink():
+    with pytest.raises(ValueError, match="requires an event_sink"):
+        _make_processor(retain_events=False)
+    with pytest.raises(ValueError, match="event_sink must be callable"):
+        _make_processor(event_sink="not-callable")
+
+
+def test_event_sink_exception_fails_session_without_retrying():
+    mailbox = LatestFrameMailbox()
+    attempts = []
+    error = OSError("event sink write failed")
+
+    def sink(event):
+        attempts.append(event["event_index"])
+        if event["event_index"] == 1:
+            raise error
+
+    proc = _make_processor(event_sink=sink, retain_events=False)
+    consumer = LiveFrameConsumer(mailbox, proc)
+    mailbox.publish(_make_frame(0, 200, 10))
+    mailbox.close()
+    with pytest.raises(OSError) as caught:
+        consumer.run()
+    assert caught.value is error
+    summary = consumer.summary()
+    assert summary["status"] == "failed"
+    assert summary["frames_failed"] == 1
+    assert summary["callback_errors"] == 0
+    assert summary["last_error"] == "OSError: event sink write failed"
+    assert summary["events_emitted"] == 1
+    assert proc.events() == []
+    with pytest.raises(RuntimeError, match="event sink failure"):
+        proc.process_frame(_make_frame(1, 10, 240), "f0001-aaaaaaaaaaaa", "live/frame_000001")
+    with pytest.raises(RuntimeError, match="session failure"):
+        consumer.run()
+    assert attempts == [0, 1]
+
+
+@pytest.mark.parametrize("via_run", [True, False])
+def test_worker_snapshot_exception_is_surfaced_and_persists(via_run):
+    error = OSError("snapshot unavailable")
+
+    class BrokenWorker:
+        calls = 0
+
+        def snapshot(self):
+            self.calls += 1
+            raise error
+
+    worker = BrokenWorker()
+    mailbox = LatestFrameMailbox()
+    mailbox.close()
+    consumer = LiveFrameConsumer(mailbox, _make_processor())
+    with pytest.raises(OSError) as caught:
+        if via_run:
+            consumer.run(worker=worker)
+        else:
+            consumer.summary(worker=worker)
+    assert caught.value is error
+    summary = consumer.summary(worker=worker)
+    assert summary["status"] == "failed"
+    assert summary["last_error"] == "OSError: snapshot unavailable"
+    assert worker.calls == 1
+
+
 def test_17_python36_syntax_and_import_boundary():
     checker_path = os.path.join(
         os.path.abspath(os.path.dirname(__file__)), "..", "..",
@@ -628,6 +758,7 @@ def test_18_consumer_lifecycle_and_interruption():
     mailbox = LatestFrameMailbox()
     proc = _make_processor()
     consumer = LiveFrameConsumer(mailbox, proc, consume_timeout=0.05)
+    assert consumer.summary()["status"] == "idle"
     mailbox.publish(_make_frame(0, 200, 10))
     mailbox.close()
     summary0 = LiveFrameConsumer(

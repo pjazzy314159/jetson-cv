@@ -216,6 +216,7 @@ def test_replay_and_direct_processor_parity(tmp_path):
         stride=1,
     )
     direct_frames = []
+    direct_events = []
     for idx, (lval, rval) in enumerate(frames_data):
         f = _make_frame(idx, lval, rval)
         res = proc.process_frame(
@@ -224,9 +225,12 @@ def test_replay_and_direct_processor_parity(tmp_path):
             image_ref=report["frames"][idx]["image_ref"],
         )
         direct_frames.append(res.to_frame_record())
+        direct_events.extend(res.events)
 
     assert direct_frames == report["frames"]
-    assert proc.events() == report["events"]
+    assert len(direct_events) == 4
+    assert proc.events_emitted == len(direct_events)
+    assert proc.events() == report["events"] == direct_events
     assert proc.slot_states() == report["summary"]["state_snapshots"]
     assert proc.classifier_invocations == report["summary"]["classifier_invocations"]
 
