@@ -13,7 +13,7 @@ import consistency_audit as audit  # noqa: E402
 
 @pytest.mark.integration
 def test_consistency_audit_passes():
-    assert audit.main() == 0
+    assert audit.main(include_junit=False) == 0
 
 
 @pytest.mark.integration
@@ -22,7 +22,36 @@ def test_audit_is_location_independent(tmp_path, monkeypatch):
     assert os.getcwd() != str(audit.REPO_ROOT)
     assert audit.REPO_ROOT.is_dir()
     assert (audit.REPO_ROOT / "pytest.ini").is_file()
-    assert audit.main() == 0
+    assert audit.main(include_junit=False) == 0
+
+
+@pytest.mark.integration
+def test_audit_junit_and_readme_fixtures(tmp_path):
+    junit_ok = tmp_path / "junit_ok.xml"
+    junit_ok.write_text(
+        '<testsuites><testsuite tests="5" failures="0" errors="0"/></testsuites>',
+        encoding="utf-8",
+    )
+    readme_ok = tmp_path / "README_ok.md"
+    readme_ok.write_text(
+        "Unit: 3 (a 1, b 2). Integration: 2 (c 2).",
+        encoding="utf-8",
+    )
+    assert audit.main(junit_path=str(junit_ok), readme_path=str(readme_ok)) == 0
+
+    junit_fail = tmp_path / "junit_fail.xml"
+    junit_fail.write_text(
+        '<testsuites><testsuite tests="5" failures="1" errors="0"/></testsuites>',
+        encoding="utf-8",
+    )
+    assert audit.main(junit_path=str(junit_fail), readme_path=str(readme_ok)) == 1
+
+    readme_bad = tmp_path / "README_bad.md"
+    readme_bad.write_text(
+        "Unit: 4 (a 1, b 2). Integration: 2 (c 2).",
+        encoding="utf-8",
+    )
+    assert audit.main(junit_path=str(junit_ok), readme_path=str(readme_bad)) == 1
 
 
 @pytest.mark.integration
