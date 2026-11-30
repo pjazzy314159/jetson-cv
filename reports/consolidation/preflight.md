@@ -38,11 +38,11 @@ Workspace: `E:\LAB\jetson-cv` — confirmed.
   `document_for_course/` (thesis admin forms — untouched), `experiment/1. testing.ipynb` (empty).
 
 ## Jetson device audit (non-destructive, BatchMode SSH)
-- Aliases found in `~/.ssh/config`: `jetson-home` (192.168.0.109, timeout — different network),
-  `jetson-ts` (100.69.65.122, user `pjazzy`).
-- `jetson-ts`: **SSH OK** (`echo JETSON_SSH_OK`, exit 0). No config/keys modified.
+- Connection: authenticated SSH access to the Jetson device over the
+  configured private network (aliases and addresses redacted). No config/keys
+  modified.
 - Verified identity (live measurement, 2026-11-23):
-  - `Linux mattng 4.9.253-tegra #1 SMP PREEMPT ... aarch64`
+  - `Linux <device-hostname> 4.9.253-tegra #1 SMP PREEMPT ... aarch64`
   - L4T R32 revision 6.1 (`nvidia-l4t-core 32.6.1`), board `t210ref` (Jetson Nano)
   - Ubuntu 18.04.6 LTS, Python 3.6.9 (`/usr/bin/python3`), system clock +0200 2026-11-23
   - RAM 3.9 GB (2.1 GB free at sample), disk `/dev/mmcblk0p1` 59 GB (67% used)
@@ -52,12 +52,12 @@ Workspace: `E:\LAB\jetson-cv` — confirmed.
   - Python pkgs: torch **1.10.0** (cuda=True), torchvision **MISSING**,
     cv2 **4.1.1**, tensorrt **8.0.1.6**, numpy **1.13.3**, ultralytics **MISSING**
     (note: brief hypothesized torch 1.7.0a0 — actual is 1.10.0; do not assume old values)
-- Jetson project artifacts (home dir, live): `cls_full_dyn.onnx`, `cls_full.onnx(.data)`,
+- Jetson project artifacts (device home directory, live): `cls_full_dyn.onnx`, `cls_full.onnx(.data)`,
   `cls_full.pt`, `cls_small_fp32.engine`, `cls_small.onnx(.data)`, `cls_small.pt`,
   `work_opt_{dyn4,fp16,fp32,int8}.engine`, `work_par_{dyn,fp16,fp32,int8}.bin`,
   `work_times_b*.json`, `nano_{e2e,memrun,power,predict,replay}.py`, `train_small.py`,
   `frozen_full.json`, `full_days.json`, `subset.json`, `spot/`, `spotfull/`,
-  `batch{1-4}.bin`, `parity_in.bin`, `~/Projects/thesis/` (yolov5, yolov5-v6.0, yolov8n.pt).
+  `batch{1-4}.bin`, `parity_in.bin`, `<device-home>/projects/thesis/` (yolov5, yolov5-v6.0, yolov8n.pt).
 - Raw evidence saved: `reports/device_audit/raw/work_times_b1.json` (TensorRT per-iter
   timings; steady-state ~1.0 ms compute for the occupancy classifier engine under test —
   NOT a YOLO result), `reports/device_audit/raw/jetson_subset.json` (CNR-EXT time-series

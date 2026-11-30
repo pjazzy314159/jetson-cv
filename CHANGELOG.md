@@ -226,54 +226,6 @@
 - docs: annotator README test count corrected to 51; runtime contracts and
   architecture describe the new layer.
 
-## 2026-11-26 — Phase 4.6C.2 annotator UI state consistency
-
-- fix: deleting a slot now re-validates the new configuration, so the status
-  and slot count always match the screen. Deleting the **last** slot reports
-  the configuration as invalid (schema v1 requires at least one slot) instead
-  of leaving a stale `valid` status.
-- fix: starting a vertex drag cancels any pending debounced crop and
-  `runCropPreview()` refuses to issue a request while `state.drag` is active,
-  so intermediate geometry is never previewed; release schedules exactly one
-  crop for the final polygon. Panning still leaves a valid crop untouched.
-- fix: `drawDraft()` threw on a freshly started (zero-vertex) draft, breaking
-  the first render after "New polygon"; it now returns early. Found by the new
-  Node UI harness.
-- test: added `tests/js/test_annotator_ui.js` (8 cases) plus a dependency-free
-  DOM/clock shim that runs the real `annotator.js` — covering deletion
-  re-validation, final-slot invalidity, debounce cancellation on drag start,
-  no crop while dragging, single crop on release with final coordinates,
-  pan-preserves-crop, and stale-crop clearing. pytest now also runs that suite
-  (+4 structural/CLI wrapper tests): annotator 47 → 51.
-- docs: annotator README documents the drag/debounce lifecycle, deletion
-  re-validation, and a seven-step manual checklist for these scenarios.
-
-## 2026-11-26 — Phase 4.6C.1 ROI annotator hardening
-
-- fix: loopback-only binding is enforced. `run.py` no longer offers `--host`;
-  the server always binds `127.0.0.1` (``annotator.LOOPBACK_HOST``), so the
-  local utility cannot be exposed to a LAN. `--port` stays configurable; debug
-  mode and the reloader remain off.
-- fix: stale asynchronous responses can no longer overwrite current UI state.
-  A dependency-free request-generation guard (`static/request_guard.js`) pairs
-  a monotonic token with an exact payload snapshot (configuration, plus
-  `slot_id` for crops). Obsolete successes and obsolete errors are discarded;
-  selection, finishing a polygon, starting a vertex drag, rename, delete,
-  import, and camera-ID edits invalidate in-flight crop requests immediately,
-  and geometry changes clear the old crop/bbox at once.
-- fix: vertex dragging and panning are tracked on `window` instead of the
-  canvas, so they keep working when the pointer leaves the canvas; the
-  image-space coordinate transform is unchanged.
-- fix: export object URLs are revoked after a delay instead of synchronously
-  (synchronous revocation can cancel the download in Chromium), and file-read
-  failures during import are reported instead of silently ignored.
-- test: +12 pytest cases (annotator 35 → 47) covering CLI host rejection,
-  loopback binding/debug flags, guard-before-annotator script order, window
-  level pointer tracking, guard usage, deferred revocation; plus a 10-case
-  Node suite for the stale-response guard (auto-run by pytest when node exists).
-- No change to the ROI schema, crop geometry, `roi.py`, or `cropping.py`; no
-  camera, inference, or production ROI data.
-
 ## 2026-11-26 — Phase 4.6C ROI annotation tool (no camera)
 
 - feat: `tools/roi_annotator/` — localhost-only Flask app over one reference
@@ -284,34 +236,27 @@
   inference). Validation is the shared ROI schema v1; import/export are strict
   schema JSON with reference-frame mismatch refused and no filesystem paths
   accepted over HTTP.
-- test: `tests/integration/test_roi_annotator.py` — 35 backend tests via the
-  Flask test client (frame loading/rejection, read-only source, schema
-  acceptance and every rejection path, crop-preview parity with the real crop
-  utility, channel order, bbox, import/export round-trip, malformed JSON,
-  unknown slot, 404 JSON). Synthetic frames only.
+- fix (hardening): server binds loopback only (`127.0.0.1`,
+  ``annotator.LOOPBACK_HOST``; no `--host` option; no debug/reloader), so the
+  local utility cannot be exposed to a LAN. Stale async responses cannot
+  overwrite current UI state (monotonic request-generation guard with exact
+  payload snapshots; geometry edits invalidate in-flight crops at once).
+  Vertex drag/pan tracked at window level; export URLs revoked after a delay;
+  import failures reported. Deleting a slot re-validates the configuration
+  (deleting the last slot reports invalid, never a stale `valid`); drag start
+  cancels pending debounced crops and exactly one crop is scheduled on
+  release. `drawDraft()` handles zero-vertex drafts.
+- test: `tests/integration/test_roi_annotator.py` backend suite via the Flask
+  test client (frame loading/rejection, read-only source, schema acceptance
+  and rejection paths, crop-preview parity, import/export round-trip,
+  malformed JSON, unknown slot, 404 JSON) plus a dependency-free Node UI
+  harness (deletion re-validation, debounce/drag lifecycle, stale-crop
+  clearing) auto-run by pytest when node exists: annotator 35 → 51.
 - docs: tool README (launch, workflow, coordinate rules, API, manual smoke
-  checklist) and architecture/roadmap status notes.
+  checklist, drag/debounce lifecycle, deletion re-validation).
 - Not established: camera calibration, production ROI polygons, live CSI/B2
   integration, deployment-view accuracy. Browser canvas interaction is not
   automated.
-
-## 2026-11-26 — Phase 4.6B.1 crop API contracts and doc consistency
-
-- fix: `resize_max_side()` no-resize path now always returns an independent
-  C-contiguous copy (`np.array(source, copy=True, order="C")`); previously
-  `np.ascontiguousarray()` could return the caller's buffer, violating the
-  documented copy contract. Still no resampling and no OpenCV call.
-- fix: `crop_bounds()` validates exactly four integer pixel coordinates,
-  accepting `numbers.Integral` (NumPy integers) and rejecting booleans,
-  floats (incl. NaN/inf), strings, wrong-length, and non-iterable bounds with
-  `CropGeometryError` instead of leaking a NumPy `TypeError`. Pixel geometry
-  and normalized rounding policy unchanged.
-- test: 26 new regression tests (`cropping` 39 → 65), covering copy
-  independence, no-mutation, NumPy integer bounds, and malformed-bound
-  rejection.
-- docs: architecture/contracts/PROJECT now distinguish implemented
-  camera-independent crop geometry from absent ROI annotation and unintegrated
-  live CSI/B2; quality report header identifies the unmerged feature branch.
 
 ## 2026-11-26 — Phase 4.6B ROI-to-crop geometry (no camera)
 
@@ -328,7 +273,11 @@
   geometry, determinism, no one-pixel expansion, edge touching, rejection
   paths, no source mutation, contiguity/channel order, no-op resize, and the
   full chain into unchanged `smallcnn.preprocess_crop` → `(1, 3, 128, 128)`
-  float32). Synthetic fixtures only.
+  float32). Follow-up hardening: `resize_max_side()` no-resize path returns an
+  independent C-contiguous copy; `crop_bounds()` validates four integer pixel
+  coordinates (`numbers.Integral`, booleans/floats rejected) with
+  `CropGeometryError` (+26 regression tests, cropping 39 → 65). Synthetic
+  fixtures only.
 - docs: contracts/architecture/roadmap note the crop geometry, the unchanged
   128×128 preprocessing, the unverified interpolation kernel, and the absent
   real ROI configuration.

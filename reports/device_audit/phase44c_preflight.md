@@ -8,12 +8,12 @@
   (HEAD `refs/heads/main` = tested SHA); no weights, engines, secrets, or
   untracked files (largest tracked blobs are ~2.8 MB committed PNG/JSON
   research artifacts).
-- Device clone: `/home/pjazzy/jetson-cv-conformance-78e3dfb`, checked out
+- Device clone: `<device-home>/jetson-cv-conformance-78e3dfb`, checked out
   detached at `78e3dfb790b7a852ecfdda0c4fe0ef9889784f0d`,
   `git status --porcelain` clean before and after the run. Required files
   present: `reports/consolidation/phase43_nano_conformance.py`,
   `src/jetson_cv/runtime/b2.py`, `src/jetson_cv/runtime/smallcnn.py`.
-  Bundle retained at `/home/pjazzy/jetson-cv-78e3dfb.bundle` for provenance.
+  Bundle retained at `<device-home>/jetson-cv-78e3dfb.bundle` for provenance.
   Original paths (`cls_full.pt`, `nano_replay.py`, manifests, `spotfull`)
   untouched. Note: `git bundle verify` on the Nano's git 2.17.1 aborts with
   `BUG: environment.c:183` outside a repository (old-git quirk); integrity
@@ -22,7 +22,7 @@
 
 ## Device inventory (observed)
 
-- Host `mattng` / user `pjazzy` via `jetson-ts` (Tailscale).
+- Access via authenticated SSH access to the Jetson device.
 - Board `NVIDIA Jetson Nano Developer Kit`; compatible
   `nvidia,p3449-0000-a02+p3448-0000-a02` (A02 module + carrier);
   L4T R32.6.1 (`t210ref`); Ubuntu 18.04.6; kernel `4.9.253-tegra` aarch64;
@@ -35,12 +35,12 @@
 
 | Check | Expected | Actual | Result |
 |---|---|---|---|
-| `/home/pjazzy/cls_full.pt` SHA-256 | `427ddc08…abb31dc` | exact match | PASS |
-| `/home/pjazzy/nano_replay.py` SHA-256 | `897edc49…e363303` | exact match | PASS |
+| `<device-home>/cls_full.pt` SHA-256 | `427ddc08…abb31dc` | exact match | PASS |
+| `<device-home>/nano_replay.py` SHA-256 | `897edc49…e363303` | exact match | PASS |
 | `frozen_full.json` `thr` / `audit` | `12.0` / `8` | `12.0` / `8` | PASS |
-| `/home/pjazzy/full_days.json` SHA-256 | forensic `3d581a49…dbdc1f0` | exact match | PASS |
+| `<device-home>/full_days.json` SHA-256 | forensic `3d581a49…dbdc1f0` | exact match | PASS |
 | `frozen_full.json` SHA-256 | forensic `d3f4bfa…9736e8b` | exact match | PASS |
-| `SPOT=/home/pjazzy/spotfull` readable | 18,982 files | 18,982 files | PASS |
+| `SPOT=<device-home>/spotfull` readable | 18,982 files | 18,982 files | PASS |
 
 ## Amended selection via the provisioned harness (helpers only, no inference)
 
@@ -59,7 +59,7 @@ modules and loaded no model.
 
 ## Crop verification: 18/18
 
-All 18 selected relative paths exist under `/home/pjazzy/spotfull` and each
+All 18 selected relative paths exist under `<device-home>/spotfull` and each
 decodes via the existing OpenCV (`cv2.imread(...) is not None`), read one at
 a time with results released immediately. Missing: 0. Unreadable: 0. No
 substitution performed.
@@ -67,9 +67,9 @@ substitution performed.
 ## Execution (exactly once)
 
 ```bash
-cd /home/pjazzy/jetson-cv-conformance-78e3dfb
-PYTHONPATH=/home/pjazzy/jetson-cv-conformance-78e3dfb/src \
-SPOT=/home/pjazzy/spotfull \
+cd <device-home>/jetson-cv-conformance-78e3dfb
+PYTHONPATH=<device-home>/jetson-cv-conformance-78e3dfb/src \
+SPOT=<device-home>/spotfull \
 python3.6 reports/consolidation/phase43_nano_conformance.py --limit 9
 ```
 
@@ -87,7 +87,7 @@ Procedural note: a first capture attempt misused PowerShell `--%` (the whole
 line, including local redirections, was sent to the remote shell). The remote
 `cd` failed with `too many arguments`; the harness never started (0-byte
 stdout, only the `cd` error on stderr). The two stray zero-content files it
-created in `/home/pjazzy` (`:TEMPphase44c_*.txt/json`) were inspected and
+created in `<device-home>` (`:TEMPphase44c_*.txt/json`) were inspected and
 immediately deleted, restoring the device to bundle + isolated repo only.
 The run documented above is the single authorized execution; nothing was
 rerun, retried, or tuned.

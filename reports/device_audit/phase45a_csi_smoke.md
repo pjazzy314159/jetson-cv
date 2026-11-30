@@ -1,10 +1,10 @@
 # Phase 4.5A — Nano CSI capture smoke test (evidence)
 
-- Date: 2026-11-25. Device: `mattng` / `pjazzy` via `jetson-ts`.
+- Date: 2026-11-25. Device: Jetson Nano A02 via authenticated SSH access.
 - Provisioned revision: `0686f9d0c123c8493cd9443e493f7ed4e8b41174`
   (branch `research/phase45a-csi-frame-source`), isolated directory
-  `/home/pjazzy/jetson-cv-csi-0686f9d`, detached HEAD, clean tree.
-  Bundle `/home/pjazzy/jetson-cv-0686f9d.bundle` (8,350,444 bytes, SHA-256
+  `<device-home>/jetson-cv-csi-0686f9d`, detached HEAD, clean tree.
+  Bundle `<device-home>/jetson-cv-0686f9d.bundle` (8,350,444 bytes, SHA-256
   `764a6754df393d3a264439a168d3ba475c2ae3c16ba96bb425d3557889767ae6`,
   verified equal on host and device).
 - Preflight: L4T R32.6.1; `nvarguscamerasrc` 1.0.0 present;

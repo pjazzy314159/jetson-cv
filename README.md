@@ -66,8 +66,11 @@ crops, frozen configuration. Per-observation records persisted in
   an energy claim.
 - Live CSI-camera deployment as a complete product: not verified; a bounded
   30-frame capture smoke test passed on the Nano (Phase 4.5A), which does not
-  establish deployment readiness. The verified result is otherwise offline
-  replay plus component-level Jetson measurements.
+  establish deployment readiness. A host-tested live-frame consumer
+  (`LiveFrameConsumer` → `FrameProcessor`, Phase 4.8B) wires the mailbox to
+  the shared per-frame core on synthetic frames and mailbox handoffs only —
+  no live CSI inference, no camera, no Jetson execution. The verified result
+  is otherwise offline replay plus component-level Jetson measurements.
 - B3 risk-and-staleness scheduler: specified candidate only
   (`docs/research/b3_proposal.md`, decision REVISE); not implemented, not validated.
 - LLM/host-side reasoning, multi-camera setup: future work.
@@ -97,8 +100,11 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
   `src/jetson_cv/runtime/` holds the frame-source contract, in-memory and
   video-file adapters, the CSI/GStreamer adapter (`CsiCameraFrameSource`;
   bounded Nano capture smoke-tested in Phase 4.5A), ROI schema and validator,
-  observation cadence, and the B2 per-slot controller + SmallCNN adapter
-  (offline-tested; B2 live integration not implemented).
+  observation cadence, the B2 per-slot controller + SmallCNN adapter
+  (offline-tested; B2 live integration not implemented), the shared
+  per-frame core (`FrameProcessor`, Phase 4.8A), and the host-testable
+  live-frame consumer (`LiveFrameConsumer` wiring mailbox to processor on
+  synthetic frames, Phase 4.8B; no camera, no Jetson run).
 - `dashboard/app.py` — Flask workbench (overview, metrics, benchmark,
   literature, novelty, data quality, CSV/JSON/Markdown export).
 - `experiments/results/` — result artifacts (v1 credit copies, v2 relabelled,

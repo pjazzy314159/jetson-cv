@@ -1,11 +1,11 @@
 # Phase 4.7A — Continuous CSI acquisition + bounded frame handoff (Nano evidence)
 
-- Date: 2026-11-26. Device `mattng` / `pjazzy` via `jetson-ts`.
+- Date: 2026-11-26. Device: Jetson Nano A02 via authenticated SSH access.
 - Provisioned revision: `95839a0fe8f7f67f61b608e285344d7dcf2a0e8f` (branch
   `research/phase47a-csi-live-buffer`), isolated directory
-  `/home/pjazzy/jetson-cv-live-95839a0`, clean tree before and after; no image
+  `<device-home>/jetson-cv-live-95839a0`, clean tree before and after; no image
   files were written and no project file was modified.
-- Bundle `/home/pjazzy/jetson-cv-95839a0.bundle`: 8,451,762 bytes,
+- Bundle `<device-home>/jetson-cv-95839a0.bundle`: 8,451,762 bytes,
   SHA-256 `f692d1a276a11ee4c4fc07dfe85d70445f27cbedff326402653c2f970de5b006`
   (host and device identical).
 - Script SHA-256 (LF-normalised): `f581d8259ece913eb51d5e69344bfc5e8e0aa6a1
