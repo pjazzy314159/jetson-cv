@@ -5,6 +5,12 @@
 - **`main`**: `4908e441494e100dfbb3e51e68931b98b84690ac` (untouched)
 - **Device verification**: `NOT RUN — intentionally host-only`
 
+This report records the original Phase 4.8B run. See the
+[current quality report](../quality/README.md) for the hardened branch and
+its canonical JUnit, and the
+[runtime contract](../../docs/research/runtime_contracts.md#4f-live-frame-consumer-phase-48b-host-only)
+for current behavior.
+
 ## 1. Initial architecture and API audit (actual APIs, not assumptions)
 
 Inspected at the starting SHA before any change:
@@ -36,9 +42,9 @@ Created:
 
 Preserved compatibility:
 
-- `image_replay.py` imports/re-exports all six classifier symbols (five from `classifier_binding`, `validate_classifier_descriptor` via the same path) plus `ImageSequenceError` from `errors`; `ImageReadError(FrameReadError, ImageSequenceError)` unchanged. No caller or test import path breaks; exception messages and categories unchanged.
+- `src/jetson_cv/runtime/image_replay.py` imports/re-exports all six classifier symbols (five from `classifier_binding`, `validate_classifier_descriptor` via the same path) plus `ImageSequenceError` from `errors`; `ImageReadError(FrameReadError, ImageSequenceError)` unchanged. No caller or test import path breaks; exception messages and categories unchanged.
 - `processor.py` imports the six symbols from `classifier_binding` and `ImageSequenceError` from `errors`; the `from .image_replay import ...` dependency is gone.
-- Static checks: `processor.py` contains no `image_replay` import; `classifier_binding.py` has no top-level `image_replay` import; `image_replay.py` shows the explicit `from .classifier_binding import` / `from .errors import` boundary. Importing `processor`, `live_consumer`, `classifier_binding`, or `errors` pulls no `torch/torchvision/tensorrt/cv2/gi/gst/pycuda` (subprocess-isolated test).
+- Static checks: `processor.py` contains no `image_replay` import; `classifier_binding.py` has no top-level `image_replay` import; `src/jetson_cv/runtime/image_replay.py` shows the explicit `from .classifier_binding import` / `from .errors import` boundary. Importing `processor`, `live_consumer`, `classifier_binding`, or `errors` pulls no `torch/torchvision/tensorrt/cv2/gi/gst/pycuda` (subprocess-isolated test).
 
 ## 3. LiveFrameConsumer architecture
 
@@ -89,7 +95,7 @@ New `tests/unit/test_live_consumer.py`: 22 tests — 4 boundary (re-exports + bi
 
 Full supplemental gate:
 
-- Command: `.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch" --junitxml=C:\Users\tandu\AppData\Local\Temp\junit_48b.xml`
+- Command: `.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch" --junitxml=junit_48b.xml`
 - **collected 950, deselected 1, passed 949, failed 0, errors 0, skipped 0**
 - JUnit: `tests=949 failures=0 errors=0 skipped=0`
 - Unit 841 (incl. `live_consumer` 22) + integration 108 = 949.
@@ -99,10 +105,11 @@ Additional gates: Python 3.6 grammar check OK (18 runtime modules); `git diff --
 
 ## 7. JUnit / consistency audit
 
-- Temporary JUnit: `C:\Users\tandu\AppData\Local\Temp\junit_48b.xml` (`tests=949 failures=0 errors=0 skipped=0`).
+- Temporary JUnit: `junit_48b.xml` (`tests=949 failures=0 errors=0 skipped=0`).
 - Quality README updated to 949 (841 unit + 108 integration); committed `reports/quality/junit.xml` intentionally left as the Phase 4.8A evidence (927).
-- Post-run audit: `.\.venv\Scripts\python.exe reports/consolidation/consistency_audit.py --junit C:\Users\tandu\AppData\Local\Temp\junit_48b.xml --readme reports/quality/README.md` → `junit tests=949 failures=0 errors=0`, `CONSISTENT`.
-- Note: the default audit path (`reports/quality/junit.xml`) still reflects 4.8A and will disagree with the updated README until the next committed quality snapshot; the phase evidence is the temporary JUnit above.
+- Post-run audit: `.\.venv\Scripts\python.exe reports/consolidation/consistency_audit.py --junit junit_48b.xml --readme reports/quality/README.md` → `junit tests=949 failures=0 errors=0`, `CONSISTENT`.
+- At this revision, the default audit read the 4.8A JUnit (927 tests). The
+  cleanup branch refreshed that path with its own completed run.
 
 ## 8. Documentation
 
@@ -116,7 +123,8 @@ Additional gates: Python 3.6 grammar check OK (18 runtime modules); `git diff --
 - `InMemoryFrameSource` EOF is modelled as producer failure (`end_of_stream`); live cameras have no EOF — callers that need a clean EOF semantic must use a blocking source with `request_stop()`.
 - `max_frames` with a fast concurrent producer is inherently racy (capacity-1 overwrites); deterministic bounding is tested with closed mailboxes and `max_frames=0/1`.
 - Logical refs (`live/frame_NNNNNN`) are portable identifiers, not persistent storage; no live log sink, database, or resource telemetry is added.
-- Committed `reports/quality/junit.xml` remains 4.8A evidence; 4.8B gate evidence lives in the temporary JUnit path above.
+- The original 4.8B run used temporary JUnit evidence. The cleanup run is
+  recorded in the [current canonical JUnit](../quality/junit.xml).
 
 ## 10. Device verification
 

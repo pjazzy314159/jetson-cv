@@ -43,7 +43,7 @@ Method: streaming parsers, SHA-256, schema sampling. Originals untouched.
   CNR-EXT test crops on-device; `full_days.json` (1.2 MB) keys
   `date|cam|slot` with label+path rows. `nano_replay.py` (mirrors policies.py
   via cv2, torch-CUDA SmallCNN, stage-split timing) runs with
-  `SPOT=/home/pjazzy/spotfull`.
+  `SPOT=<device-home>/spotfull`.
 - The SAME pooled-F1-as-macro bug exists in on-device `nano_replay.py`
   `summarize()` — any Nano-side aggregates must be recomputed, not quoted.
 - PKLot crops were NOT found on the Jetson in this sweep (only CNR weather

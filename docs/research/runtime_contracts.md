@@ -532,25 +532,42 @@ observation and never increment `failed_reads` (`note_failed_read()` is not
 called for skips). Order is preserved, nothing duplicates, and stride semantics
 match replay on the surviving subsequence.
 
+Event delivery: replay retains the full event history by default. For live
+operation, configure the processor with `event_sink` and `retain_events=False`.
+The sink receives each event synchronously, once and in sequence order. If it
+raises, processing stops, the original exception propagates, and delivery is
+never retried. A sink may have written before raising. The O(1)
+`events_emitted` count records calls that returned successfully. Each result
+still carries the events for its frame.
+
 Reporting: bounded `summary()` only (`frames_consumed/processed/failed`,
 `mailbox_overwritten`, `classifier_invocations`,
 `observations_due/succeeded/failed`, `events_emitted`, `callback_errors`,
-`status`, `producer_error`, `last_error`); no replay-only counters and no
-retained per-frame records. `status` is `completed` (closed + drained, no
-producer error), `interrupted` (`stop_event` set), or `producer_failed`
-(`run(worker=...)` snapshot shows `last_error`/`cleanup_error`/`read_failures`
-— never hidden as clean). Frame-result failures continue; `process_frame` and
-callback exceptions are counted and re-raised.
+`status`, `producer_error`, `last_error`). The consumer retains counters
+without per-frame records. Status values are:
 
-Evidence: `reports/consolidation/phase48b_live_frame_consumer.md` (22 host
-tests, synthetic frames; device NOT RUN).
+- `idle` before the first run and `running` while consuming.
+- `completed` when the mailbox drains or the configured frame limit is reached.
+- `interrupted` when `stop_event` ends the loop.
+- `producer_failed` when a worker snapshot reports `last_error` (including
+  `end_of_stream`), `cleanup_error`, or `read_failures`. The observed error
+  remains visible in later summaries, including without a worker argument.
+- `failed` when a consumer operation raises, including frame validation,
+  processing, event delivery, the result callback, or worker snapshot.
+  The original exception propagates and `last_error` records it. The
+  failed consumer cannot be run again.
+
+A consumer failure takes precedence over interruption, which takes precedence
+over a reported producer failure. A returned failed frame result is counted
+and the loop continues.
+
+See the [host quality report](../../reports/quality/README.md).
 
 ## 5. B2 per-slot controller (Phase 4.2)
 
 Implemented in `src/jetson_cv/runtime/b2.py` as an offline-tested component.
-It reproduces the verified Nano B2 policy from
-`reports/device_audit/raw/nano_replay.py` (SHA-256
-`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`) without
+It reproduces the verified Nano B2 policy from the original Nano replay
+snapshot listed in the [device evidence provenance](../../reports/device_audit/raw/README.md) without
 camera access, ROI cropping, model loading, or inference.
 
 ### Signal
@@ -620,9 +637,9 @@ observed does not advance; observation selection remains the caller's job via
 ## 6. SmallCNN adapter (Phase 4.3, offline only)
 
 Implemented in `src/jetson_cv/runtime/smallcnn.py` for use as the injected
-classifier of the Phase 4.2 controller. Verified against
-`reports/device_audit/raw/nano_replay.py` (SHA-256
-`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`).
+classifier of the Phase 4.2 controller. Verification used the original
+`nano_replay.py` snapshot listed in the
+[device evidence provenance](../../reports/device_audit/raw/README.md).
 
 - Exact `SmallCNN` structure (`f`: Conv(3,16,5/2/2)-ReLU-MaxPool2,
   Conv(16,32,3/1/1)-ReLU-MaxPool2, Conv(32,64,3/1/1)-ReLU-AdaptiveAvgPool4;
@@ -635,7 +652,7 @@ classifier of the Phase 4.2 controller. Verified against
 - Weight integrity: explicit path + expected SHA-256 required; hash verified
   before load; missing/unreadable/mismatched files refused; strict state-dict
   load; `eval()` mode; explicit device. `device="cuda"` refuses silent CPU
-  fallback. Nano baseline path `/home/pjazzy/cls_full.pt`, SHA-256
+  fallback. Nano baseline path `<device-home>/cls_full.pt`, SHA-256
   `427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc`
   (re-verified on Nano in Phase 4.4C, see below).
 - No training, no shared model state across instances unless the caller shares

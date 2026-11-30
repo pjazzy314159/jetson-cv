@@ -17,8 +17,8 @@
 
 ## Dependency Boundary Recommendation (Phase 4.8B)
 
-- `processor.py` currently imports `CLASSIFIER_ACTUAL`, `CLASSIFIER_TEST_DOUBLE`, `CountingClassifierWrapper`, `bind_classifier_descriptor`, `derive_classifier_descriptor`, `validate_classifier_descriptor`, and `ImageSequenceError` from `image_replay.py`.
-- All of those except `ImageSequenceError` are shared runtime/classifier-binding primitives rather than replay-specific logic. In Phase 4.8B, moving them into a neutral `runtime/classifier_binding.py` module will cleanly decouple `processor.py` from `image_replay.py`.
+- `processor.py` currently imports `CLASSIFIER_ACTUAL`, `CLASSIFIER_TEST_DOUBLE`, `CountingClassifierWrapper`, `bind_classifier_descriptor`, `derive_classifier_descriptor`, `validate_classifier_descriptor`, and `ImageSequenceError` from `src/jetson_cv/runtime/image_replay.py`.
+- All of those except `ImageSequenceError` are shared runtime/classifier-binding primitives rather than replay-specific logic. In Phase 4.8B, moving them into a neutral `runtime/classifier_binding.py` module will cleanly decouple `processor.py` from `src/jetson_cv/runtime/image_replay.py`.
 
 ## Verification
 

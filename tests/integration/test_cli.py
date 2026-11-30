@@ -3,10 +3,19 @@
 import json
 import os
 import shutil
+import subprocess
 
 import pytest
 
 from jetson_cv.cli import main as cli_main
+
+
+def _original_rerun_script(repo_root, filename):
+    revision = "434d66fa1afbb70c17a71f72a2bdf6657d43a233"
+    return subprocess.check_output(
+        ["git", "cat-file", "blob", f"{revision}:reports/device_audit/raw/{filename}"],
+        cwd=repo_root,
+    )
 
 
 @pytest.mark.integration
@@ -47,6 +56,10 @@ def test_cli_evaluate_without_data_blocked(tmp_path):
 @pytest.mark.integration
 def test_cli_recompute_reproduces_v3(tmp_path):
     base = os.path.join(os.path.dirname(__file__), "..", "..")
+    pipeline = tmp_path / "nano_replay.py"
+    runner = tmp_path / "rerun_full_corrected.py"
+    pipeline.write_bytes(_original_rerun_script(base, pipeline.name))
+    runner.write_bytes(_original_rerun_script(base, runner.name))
     rc = cli_main(["recompute",
                    "--raw-dump", os.path.join(
                        base, "experiments", "benchmarks", "jetson",
@@ -63,12 +76,8 @@ def test_cli_recompute_reproduces_v3(tmp_path):
                    "--provenance", os.path.join(
                        base, "experiments", "manifests",
                        "rerun_provenance.json"),
-                   "--pipeline-code", os.path.join(
-                       base, "reports", "device_audit", "raw",
-                       "nano_replay.py"),
-                   "--runner-code", os.path.join(
-                       base, "reports", "device_audit", "raw",
-                       "rerun_full_corrected.py"),
+                   "--pipeline-code", str(pipeline),
+                   "--runner-code", str(runner),
                    "--stats", os.path.join(
                        base, "experiments", "statistics",
                        "full_test_policy_comparison.json"),
@@ -265,37 +274,29 @@ def test_cli_recompute_catches_manifest_hash_tamper(tmp_path):
 @pytest.mark.integration
 def test_cli_recompute_catches_pipeline_sha_tamper(tmp_path):
     base = os.path.join(os.path.dirname(__file__), "..", "..")
-    src = os.path.join(base, "reports", "device_audit", "raw",
-                       "nano_replay.py")
-    dst = str(tmp_path / "nano_tampered.py")
-    shutil.copy(src, dst)
-    with open(dst, "a", encoding="utf-8") as f:
-        f.write("# tampered\n")
+    dst = tmp_path / "nano_tampered.py"
+    dst.write_bytes(_original_rerun_script(base, "nano_replay.py") + b"# tampered\n")
     args = _recompute_args(base, tmp_path, os.path.join(
         base, "experiments", "benchmarks", "jetson",
         "rerun_full_corrected.json"))
     assert cli_main(args + ["--provenance", os.path.join(
         base, "experiments", "manifests",
         "rerun_provenance.json"),
-        "--pipeline-code", dst]) == 1
+        "--pipeline-code", str(dst)]) == 1
 
 
 @pytest.mark.integration
 def test_cli_recompute_catches_runner_sha_tamper(tmp_path):
     base = os.path.join(os.path.dirname(__file__), "..", "..")
-    src = os.path.join(base, "reports", "device_audit", "raw",
-                       "rerun_full_corrected.py")
-    dst = str(tmp_path / "runner_tampered.py")
-    shutil.copy(src, dst)
-    with open(dst, "a", encoding="utf-8") as f:
-        f.write("# tampered\n")
+    dst = tmp_path / "runner_tampered.py"
+    dst.write_bytes(_original_rerun_script(base, "rerun_full_corrected.py") + b"# tampered\n")
     args = _recompute_args(base, tmp_path, os.path.join(
         base, "experiments", "benchmarks", "jetson",
         "rerun_full_corrected.json"))
     assert cli_main(args + ["--provenance", os.path.join(
         base, "experiments", "manifests",
         "rerun_provenance.json"),
-        "--runner-code", dst]) == 1
+        "--runner-code", str(dst)]) == 1
 
 
 @pytest.mark.integration

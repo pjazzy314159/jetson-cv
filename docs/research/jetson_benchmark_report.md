@@ -1,4 +1,4 @@
-# Jetson benchmark report (measured 2026-11-23, jetson-ts, MAXN)
+# Jetson benchmark report (measured 2026-11-23, MAXN)
 
 ## Device state (read-only preflight)
 

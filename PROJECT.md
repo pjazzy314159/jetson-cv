@@ -50,7 +50,7 @@ not constitute integrated live parking monitoring.
 Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
 B2 live baseline, B3 controller prototype (specified, not implemented).
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
-Tailscale verified working 2026-11-25 (`jetson-ts`).
+Tailscale verified working 2026-11-25.
 
 ## Verified evidence (summary)
 

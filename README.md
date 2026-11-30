@@ -119,7 +119,12 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
 - `reports/` — consolidation notes, device audit raw logs, quality reports.
 - `D:\research-data`, `D:\credit_submission` — read-only source archives.
 
-See `PROJECT.md` (charter), `ROADMAP.md` (milestones), and `AGENTS.md` (environment boundaries, test policy, Git safety).
+See the [project charter](PROJECT.md), [roadmap](ROADMAP.md), and
+[repository conventions](AGENTS.md). The [Jetson environment guide] covers
+device setup. The [host quality report](reports/quality/README.md) records
+the latest test run.
+
+[Jetson environment guide]: docs/operations/jetson-environment.md
 
 ## Status labels used in this repo
 

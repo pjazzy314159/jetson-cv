@@ -15,7 +15,7 @@ Host only: no camera, no Jetson, no SSH, no device files.
 No CNRPark-EXT **full-frame** image sequence is available on the host, so the
 integration path was exercised with synthetic full frames. The only real
 parking imagery in this project is the 150×150 per-slot crop set on the Jetson
-(`/home/pjazzy/spotfull`), which is *not* a full scene and is not used here.
+(`<device-home>/spotfull`), which is *not* a full scene and is not used here.
 No real-scene ROI or accuracy claim follows from these runs.
 
 ## Runs

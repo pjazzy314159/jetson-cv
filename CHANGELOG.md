@@ -5,7 +5,7 @@
 - dep: extracted shared classifier primitives into `runtime/classifier_binding.py`
   (`CLASSIFIER_*`, `CountingClassifierWrapper`, `derive/bind/validate_classifier_descriptor`;
   lazy concrete-type imports, no heavy deps) and the shared exception into
-  `runtime/errors.py` (`ImageSequenceError`). `image_replay.py` re-exports both
+  `runtime/errors.py` (`ImageSequenceError`). `src/jetson_cv/runtime/image_replay.py` re-exports both
   paths; `processor.py` now depends on the neutral modules instead of the
   replay-named module. Messages and categories unchanged.
 - feat: added `runtime/live_consumer.py` (`LiveFrameConsumer`) wiring
@@ -300,7 +300,7 @@
   no-stale-frame, close semantics, repeated open, no import-time camera).
 - device: revision 0686f9d bundled (8,350,444 bytes, SHA-256
   `764a6754…9767ae6`) and cloned to isolated Nano directory
-  `/home/pjazzy/jetson-cv-csi-0686f9d` (detached, clean); preflight showed
+  `<device-home>/jetson-cv-csi-0686f9d` (detached, clean); preflight showed
   IMX219 bound, `nvarguscamerasrc` 1.0.0, OpenCV/GStreamer YES,
   `/dev/video0`, nvargus-daemon active; single 30-frame smoke run PASS
   (valid frames, exact indices, monotonic stamps, clean close, exit 0).
@@ -315,7 +315,7 @@
   8,334,310 bytes, SHA-256
   `ecb83ba52986d3a518313812339fd920cc2cb5814d758502dcad5c1ede9e5ee4`)
   and cloned to the isolated Nano directory
-  `/home/pjazzy/jetson-cv-conformance-78e3dfb` (detached HEAD, clean tree);
+  `<device-home>/jetson-cv-conformance-78e3dfb` (detached HEAD, clean tree);
   bundle retained on device for provenance; original device files untouched.
 - preflight: Nano A02 (device-tree A02 identifiers, 4 GB class), L4T R32.6.1,
   Python 3.6.9, torch 1.10.0 / CUDA 10.2 available, cv2 4.1.1, numpy 1.13.3,
@@ -434,7 +434,7 @@
   invalid-output rejection); B2 hardening tests; import-boundary coverage.
 - docs: predeclared Nano conformance procedure + sample selection in
   `reports/consolidation/phase43_nano_conformance.py`; NOT RUN — Jetson
-  unreachable (Tailscale starting; `jetson-ts`/`jetson-home` SSH timed out).
+  unreachable (Tailscale starting; overlay and LAN SSH timed out).
   No weight re-verification, device check, or decision-parity claim.
 - No camera, ROI extraction, retraining, threshold tuning, TensorRT conversion,
   benchmark rerun, accuracy/F1, or live-system claim.

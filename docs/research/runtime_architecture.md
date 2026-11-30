@@ -86,8 +86,8 @@ Implemented and tested offline on Windows (no camera, no Nano run):
   exactness, deterministic inference, invalid-output rejection.
 - Nano conformance predeclared in
   `reports/consolidation/phase43_nano_conformance.py` but NOT RUN in this
-  phase: Jetson unreachable (Tailscale starting; `jetson-ts`/`jetson-home`
-  SSH timed out). No weight re-verification, device/version check, or
+  phase: Jetson unreachable (Tailscale starting and SSH timing out over both
+  routes). No weight re-verification, device/version check, or
   decision-parity result at this phase (later established in Phase 4.4C).
 
 Still absent at this phase: Nano weight/SHA re-verification, on-device
@@ -163,7 +163,7 @@ Forensic record: `reports/consolidation/phase44a_manifest_forensics.md`.
 
 Phase 4.4C (bounded execution, PASS 2026-11-25) provisioned exact revision
 78e3dfb via Git bundle to the isolated Nano directory
-`/home/pjazzy/jetson-cv-conformance-78e3dfb`, verified all prerequisites
+`<device-home>/jetson-cv-conformance-78e3dfb`, verified all prerequisites
 (model/reference SHAs, frozen `thr` 12.0 / `audit` 8, manifest, 18/18 crops),
 and ran the amended harness once (`--limit 9`): 18 dataset + 10
 audit-control comparisons, all matched, exit 0, empty stderr. Evidence:
@@ -178,7 +178,7 @@ builder, bounded `appsink max-buffers=1 drop=true sync=false`, lazy OpenCV,
 source-owned indices, monotonic capture timestamps, `FrameReadError` with
 deterministic release and no stale frames; 3.6-compatible, no Flask/ROI/B2/
 threading additions). Exact revision 0686f9d was provisioned to the isolated
-Nano directory `/home/pjazzy/jetson-cv-csi-0686f9d` and a bounded capture
+Nano directory `<device-home>/jetson-cv-csi-0686f9d` and a bounded capture
 smoke test ran once (IMX219 sensor, 30/30 valid BGR 720x1280 frames, exact
 indices 0-29, monotonic timestamps, clean close, exit 0). Evidence:
 `reports/device_audit/phase45a_csi_smoke.md` +
@@ -196,15 +196,21 @@ identity is canonical (`frame.index` + SHA-256 over shape/dtype/pixels →
 `f<ordinal>-<12hex>`; logical ref `live/frame_NNNNNN`, never a path). Overwritten
 mailbox frames are not decode failures: the cadence sampler keys on source
 index (`index % stride == 0`), `note_failed_read()` is never called for skips,
-and stride semantics match replay on the surviving subsequence. Bounded summary
-(`frames_consumed/processed/failed`, `mailbox_overwritten`,
+and stride semantics match replay on the surviving subsequence. Set
+`event_sink` and `retain_events=False` on the processor for live operation
+with bounded event memory. The sink receives each event synchronously in sequence
+order. The summary uses a running count of successful emissions.
+
+The summary reports `frames_consumed/processed/failed`, `mailbox_overwritten`,
 `classifier_invocations`, `observations_due/succeeded/failed`,
-`events_emitted`, `callback_errors`, `status`, `producer_error`, `last_error`);
-replay-only counters are not reported. Producer failure (via `run(worker=...)`),
-interruption (`stop_event`), closure drain, callback errors, and invalid-frame
-rejection are defined and tested (22 host tests). Evidence:
-`reports/consolidation/phase48b_live_frame_consumer.md`. Device verification
-NOT RUN — intentionally host-only.
+`events_emitted`, `callback_errors`, `status`, `producer_error`, and
+`last_error`. Producer failure (via `run(worker=...)`),
+interruption (`stop_event`), and closure drain have explicit outcomes.
+Callback, processing, sink, and worker snapshot exceptions propagate and
+leave the consumer in the terminal `failed` state. See the
+[runtime contract](runtime_contracts.md#4f-live-frame-consumer-phase-48b-host-only)
+and [quality report](../../reports/quality/README.md).
+Device verification remains NOT RUN — intentionally host-only.
 
 ## Suggested order (live baseline before B3)
 

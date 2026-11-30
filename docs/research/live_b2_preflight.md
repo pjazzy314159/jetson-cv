@@ -2,7 +2,7 @@
 
 Scope: prepare the first live B2 baseline. No runtime code written, no device
 configuration changed, no camera stream started, no frames captured. All
-Jetson access was read-only SSH (`jetson-ts`) plus static file inspection.
+Jetson access was read-only SSH plus static file inspection.
 
 ## 1. Frozen B2 policy (from source, verified against v3 evidence)
 
@@ -150,7 +150,7 @@ as equivalent to the dataset cadence.
 - `~/frozen_full.json` sha256 `d3f4bfaf...` — MATCHES. `~/full_days.json` `3d581a49...` — MATCHES.
 - `~/nano_replay.py` sha256
   `897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303` — matches
-  the committed snapshot `reports/device_audit/raw/nano_replay.py` (SHA-256
+  the original snapshot in the [device evidence provenance](../../reports/device_audit/raw/README.md) (SHA-256
   re-verified here) and the credit MANIFEST (unmodified mirror). The
   snapshot is the authoritative Nano-side implementation for the B2 signal and
   scheduler described in §1.1.
