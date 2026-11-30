@@ -12,7 +12,16 @@ thread calling :meth:`process_frame` sequentially.
 import os
 
 from .cadence import MODE_FRAME_STRIDE, ObservationCadence, ObservationCadenceSampler
+from .classifier_binding import (
+    CLASSIFIER_ACTUAL,
+    CLASSIFIER_TEST_DOUBLE,
+    CountingClassifierWrapper,
+    bind_classifier_descriptor,
+    derive_classifier_descriptor,
+    validate_classifier_descriptor,
+)
 from .cropping import CropGeometryError, roi_to_classifier_crop, slot_pixel_bounds
+from .errors import ImageSequenceError
 from .events import (
     ERROR_B2_PROCESSING,
     ERROR_CLASSIFIER,
@@ -22,15 +31,6 @@ from .events import (
     make_event,
 )
 from .frame_source import Frame
-from .image_replay import (
-    CLASSIFIER_ACTUAL,
-    CLASSIFIER_TEST_DOUBLE,
-    CountingClassifierWrapper,
-    ImageSequenceError,
-    bind_classifier_descriptor,
-    derive_classifier_descriptor,
-    validate_classifier_descriptor,
-)
 from .roi import ROIConfig, load_roi_config
 
 
