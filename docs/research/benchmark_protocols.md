@@ -1,5 +1,30 @@
 # Benchmark protocols (pinned for this workbench)
 
+## Task separation (durable rule)
+
+Evaluate each task separately with its own ground truth and metric. Never
+combine tasks into one generic system-accuracy score, and never report a
+metric whose required ground truth or measurement evidence is absent.
+
+| Task | Required ground truth | Primary metric | Also allowed |
+|---|---|---|---|
+| Vehicle detection | annotated frame-level boxes/classes | AP/mAP at stated IoU thresholds | precision, recall, F1, per-class AP |
+| Parking occupancy | spot geometry + occupied/free labels | MetaPKLot Macro-F1 where prescribed | accuracy, per-class precision/recall/F1 (labelled secondary) |
+| Tracking | ordered sequences + persistent GT IDs | official evaluator + identity metrics | IDF1, HOTA, MOTA, ID switches |
+| Dwell time | persistent vehicle IDs + timestamps | paper-defined temporal metric | MAE/RMSE and timing errors as supplementary only |
+| Parking-spot extraction | geometric ground truth (polygons/rotated boxes) | applicable geometric matching protocol | AP50, AP@[.50:.95], IoU distribution |
+| Runtime | measured latency/throughput stages | percentiles over repeated runs | FPS, p95, memory/CPU/GPU, energy only if instrumented |
+
+## Comparison rules
+
+- Cite the primary source with exact table/section; match task, metric
+  definition, data split, and hardware before comparing values.
+- Model benchmark figures from desktop GPUs are not deployment predictions
+  for the Nano; no cross-hardware comparison without a same-protocol run.
+- Distinguish verified runs, secondary extractions, historical unverified
+  figures, and synthetic fixtures. Historical figures stay quarantined and
+  are never revived as current measurements.
+
 ## Occupancy replay (from credit package, frozen rules R1-R5)
 
 Pre-filtered eligible observations, day-separated splits, identical initial

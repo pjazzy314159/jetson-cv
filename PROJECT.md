@@ -102,10 +102,10 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full supplemental host-only gate green: 949 passed, 1 deselected
+- Full supplemental host-only gate green: 957 passed, 1 deselected
   (`test_reference_architecture_structure_real_torch`, Windows Application
-  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.8B),
-  consistency audit clean.
+  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.8B
+  hardening), consistency audit clean.
 
 ## Current limitations
 

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-30 — Phase 4.8B hardening: streaming events and session failures
+
+- feat: `FrameProcessor` accepts `event_sink(event)` with `retain_events`
+  (default True). With `retain_events=False` the processor keeps only the
+  `events_emitted` counter and delivers each event synchronously to the sink
+  in sequence order, so long-running live sessions no longer accumulate
+  unbounded event history. A sink exception stops the processor permanently;
+  `event_index` counts all emitted events, retained or not.
+- feat: `LiveFrameConsumer` session model is now explicit (`idle` before the
+  first run, `running` during the loop, `completed`/`interrupted`/
+  `producer_failed` after, `failed` for a terminal consumer failure).
+  Failures record `last_error` once via a single path; worker snapshot
+  exceptions are recorded and re-raised instead of silently yielding a clean
+  status; a failed consumer refuses further runs. Producer failure
+  (`producer_failed`) keeps precedence rules documented in the module.
+- fix: redacted device-username home paths in `reports/device_audit/raw/`
+  reference scripts to `$HOME`-relative forms (functionally equivalent
+  defaults); provenance hashes re-verified by the CLI/hash tests.
+- test: hardening cases for streaming sinks, sink-failure termination,
+  session-failure precedence, and snapshot errors
+  (`tests/unit/test_live_consumer.py` 22 → 30, `test_frame_processor.py`
+  adjustments).
+- evidence: `reports/consolidation/phase48b_live_frame_consumer.md`; quality
+  957 passed (849 unit + 108 integration; 1 deselected). Device verification
+  NOT RUN — intentionally host-only.
+
 ## 2026-11-30 — Phase 4.8B live frame consumer (host-only)
 
 - dep: extracted shared classifier primitives into `runtime/classifier_binding.py`

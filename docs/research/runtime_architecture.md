@@ -6,15 +6,16 @@ bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous CSI acquisition
 with a bounded (capacity-1) latest-frame handoff is implemented and verified
 on the Nano (Phase 4.7A: 301 frames / 0 overwrites with a fast consumer, 302
 frames / 135 overwritten with a 60 ms consumer delay). Camera-independent
-ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`).
-Continuous live runtime integration is not yet implemented. Real ROI
-annotation/configuration is not implemented, and the crop geometry is not
-integrated into continuous live CSI acquisition or B2 inference. The
+ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`). A
+host-testable live-frame consumer loop exists (`LiveFrameConsumer` →
+`FrameProcessor`, Phase 4.8B, synthetic frames only, no camera, no Jetson
+run), but it is not wired to the continuous live CSI acquisition path. Real
+ROI annotation/configuration is not implemented, and the crop geometry is
+not integrated into continuous live CSI acquisition or B2 inference. The
 crop→cadence→B2→classifier chain **is** implemented and host-verified for
-ordered still-image sequences (Phase 4.7B), but not wired to the CSI
-acquisition path. B2 live inference is not implemented. End-to-end parking
-monitoring is not verified. Do not confuse replay metrics with live
-performance.
+ordered still-image sequences (Phase 4.7B). B2 live inference is not
+implemented. End-to-end parking monitoring is not verified. Do not confuse
+replay metrics with live performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
@@ -219,8 +220,9 @@ Device verification remains NOT RUN — intentionally host-only.
    buffering stays in GStreamer by design, no Python queue.
 2. ROI configuration + validation (schema/validator exist; real annotations and
    overlay review pending).
-3. B2 live inference integration (first working live baseline; the per-slot
-   controller/audit logic exists offline, model and camera wiring pending).
+3. CSI → consumer wiring (first working live baseline; start from the
+   host-tested `LiveFrameConsumer` loop and the offline per-slot
+   controller/audit logic; model and camera wiring pending).
 4. Per-slot state + periodic audit + structured event output (controller state
    and audit counters exist offline; event log and telemetry pending).
 5. Performance/resource telemetry.

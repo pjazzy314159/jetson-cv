@@ -124,7 +124,7 @@ See the [project charter](PROJECT.md), [roadmap](ROADMAP.md), and
 device setup. The [host quality report](reports/quality/README.md) records
 the latest test run.
 
-[Jetson environment guide]: docs/operations/jetson-environment.md
+[Jetson environment guide]: docs/operations/jetson_environment.md
 
 ## Status labels used in this repo
 
