@@ -18,6 +18,7 @@ from .events import (
     ERROR_CLASSIFIER,
     ERROR_CROP_GEOMETRY,
     ERROR_PREVIEW,
+    IMAGE_ID_PATTERN,
     make_event,
 )
 from .frame_source import Frame
@@ -45,13 +46,15 @@ def _require_roi_config(roi_config):
 
 
 def _validate_image_id(image_id, frame_index):
-    if not isinstance(image_id, str) or not image_id.strip():
-        raise ValueError("image_id must be a non-empty string")
-    expected_prefix = "f%04d-" % (int(frame_index),)
-    if not image_id.startswith(expected_prefix):
+    if not isinstance(image_id, str) or not IMAGE_ID_PATTERN.match(image_id):
         raise ValueError(
-            "image_id %r is inconsistent with frame.index %d (expected prefix %r)"
-            % (image_id, int(frame_index), expected_prefix)
+            "image_id %r must be 'f<ordinal>-<12 hex chars>'" % (image_id,)
+        )
+    ordinal = int(image_id[1:image_id.index("-")])
+    if ordinal != int(frame_index):
+        raise ValueError(
+            "image_id ordinal %d does not match frame.index %d"
+            % (ordinal, int(frame_index))
         )
 
 

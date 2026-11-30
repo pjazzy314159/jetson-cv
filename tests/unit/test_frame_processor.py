@@ -286,3 +286,21 @@ def test_mailbox_single_consumer_handoff_and_closure():
     mailbox.close()
     eof_frame = mailbox.consume(timeout=0.1)
     assert eof_frame is None
+
+
+def test_processor_image_id_validation_and_no_index_advance():
+    proc = _make_processor()
+    bad_ids = [
+        "f0001-aaaaaaaaaaaa",      # different frame index
+        "f0000-",                  # empty suffix
+        "f0000-zzzzzzzzzzzz",      # non-hex suffix
+        "f0000-abc",               # too short
+        "f0000-1234567890abcdef",  # too long
+    ]
+    for bad_id in bad_ids:
+        with pytest.raises(ValueError):
+            proc.process_frame(_make_frame(0, 200, 10), bad_id, "f0.png")
+
+    # Failed validations must not advance _last_frame_index, so frame 0 still succeeds.
+    res = proc.process_frame(_make_frame(0, 200, 10), "f0000-aaaaaaaaaaaa", "f0.png")
+    assert res.frame_index == 0

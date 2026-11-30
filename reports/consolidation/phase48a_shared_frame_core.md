@@ -15,11 +15,17 @@
 - `FrameProcessor` does **not** own: frame-source lifecycle, image-file paths, manifest loading, camera lifecycle, mailbox lifecycle, or replay-specific `expected/attempted/not_attempted` accounting.
 - Single-consumer ownership: `process_frame()` is not thread-safe and is designed for one consumer thread.
 
+## Dependency Boundary Recommendation (Phase 4.8B)
+
+- `processor.py` currently imports `CLASSIFIER_ACTUAL`, `CLASSIFIER_TEST_DOUBLE`, `CountingClassifierWrapper`, `bind_classifier_descriptor`, `derive_classifier_descriptor`, `validate_classifier_descriptor`, and `ImageSequenceError` from `image_replay.py`.
+- All of those except `ImageSequenceError` are shared runtime/classifier-binding primitives rather than replay-specific logic. In Phase 4.8B, moving them into a neutral `runtime/classifier_binding.py` module will cleanly decouple `processor.py` from `image_replay.py`.
+
 ## Verification
 
-- `tests/unit/test_frame_processor.py` + `tests/unit/test_runtime_py36_syntax.py`: 16 passed (7 new Phase 4.8A tests covering direct processor behavior, metadata/size/monotonicity validation, preview & partial slot failures, replay parity, `InMemoryFrameSource`, and `LatestFrameMailbox` handoff/closure; 9 Python 3.6 syntax & import-boundary tests).
-- Existing replay/event/provenance/binding/invariants/portability suite: 223 passed.
-- Supplemental host-only pytest gate (`-m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch"`): 923 passed, 1 deselected (`test_reference_architecture_structure_real_torch` blocked by Windows Application Control on `.venv\Lib\site-packages\torch\lib\shm.dll`), and 2 consistency audit failures prior to updating `reports/quality/README.md` to `925` (`818` unit + `107` integration).
+- **Superseded historical run** (prior to consistency-audit lifecycle separation): 923 passed, 1 deselected, 2 consistency audit failures (`test_consistency_audit_passes`, `test_audit_is_location_independent`) due to reading stale `reports/quality/junit.xml` in-session.
+- **Final supplemental host-only pytest gate** (`.\.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch" --junitxml=E:\LAB\junit_supplemental.xml`): **927 passed, 1 deselected** (`819` unit + `108` integration; `test_reference_architecture_structure_real_torch` deselected due to Windows Application Control blocking `.venv\Lib\site-packages\torch\lib\shm.dll`), `0` failed, `0` errors, `0` skipped.
+- **Post-run JUnit audit** (`.\.venv\Scripts\python.exe reports/consolidation/consistency_audit.py`): `junit tests=927 failures=0 errors=0`, `CONSISTENT`.
+- **Focused `test_frame_processor.py` + `test_runtime_py36_syntax.py`**: 17 passed (8 in `test_frame_processor.py`, 9 in `test_runtime_py36_syntax.py`).
 
 ## Limitations
 
