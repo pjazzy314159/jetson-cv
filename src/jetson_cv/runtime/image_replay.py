@@ -450,13 +450,11 @@ def run_image_replay(
     if not callable(classifier):
         raise ImageSequenceError("classifier must be callable")
 
-    from .b2 import B2Config, B2SlotController
-    from .state import SlotStateManager
+    from .b2 import B2Config
+    from .processor import FrameProcessor
 
     config = _require_roi_config(roi_config)
     source = ImageSequenceFrameSource(paths, clock=clock, labels=image_labels)
-    cadence = ObservationCadence(MODE_FRAME_STRIDE, stride=stride)
-    sampler = ObservationCadenceSampler(cadence, list(config.slot_ids))
 
     descriptor = classifier_descriptor
     if descriptor is None:
@@ -472,17 +470,9 @@ def run_image_replay(
         classifier, descriptor, classifier_kind
     )
 
-    counting = CountingClassifierWrapper(classifier)
-    controllers = {
-        slot.slot_id: B2SlotController(slot.slot_id, counting)
-        for slot in config.slots
-    }
-    states = SlotStateManager(list(config.slot_ids))
-
     b2_config = B2Config()
 
     frames_out = []
-    events = []
     errors = []
     counters = {
         "frames_expected": len(source.manifest),
@@ -500,6 +490,7 @@ def run_image_replay(
         "observations_failed": 0,
         "classifier_invocations": 0,
     }
+    processor = None
     seen_size = None
     broke_early = False
     # Open first: existence/decodability problems are reported through the
@@ -515,11 +506,21 @@ def run_image_replay(
         )
         run_id = identity["run_id"]
         fingerprint = identity["run_fingerprint"]
+        processor = FrameProcessor(
+            config,
+            classifier,
+            classifier_kind=classifier_kind,
+            classifier_descriptor=descriptor,
+            run_id=run_id,
+            run_fingerprint=fingerprint,
+            stride=stride,
+            preview_writer=preview_writer,
+        )
         while True:
             try:
                 frame = source.read()
             except FrameReadError as exc:
-                sampler.note_failed_read()
+                processor.note_failed_read()
                 broke_early = True
                 # The manifest entry was attempted and failed to decode: it is
                 # failed, never decoded and never processed. Keep a stable
@@ -550,131 +551,28 @@ def run_image_replay(
                 break
             counters["frames_attempted"] += 1
             counters["frames_decoded"] += 1
-            size = (frame.width, frame.height)
             if seen_size is None:
-                seen_size = size
-                if size != (config.width, config.height):
-                    raise ImageSequenceError(
-                        "image size %dx%d does not match ROI reference %dx%d"
-                        % (size[0], size[1], config.width, config.height)
-                    )
+                seen_size = (frame.width, frame.height)
 
             frame_image_id = make_image_id(frame.index, digests[frame.index])
             frame_image_ref = source.label(frame.index)
-            due = sampler.observations_for(frame)
-            counters["observations_due"] += len(due)
-            observations = []
-            frame_failed = False
-
-            for slot_id in due:
-                slot = config.slot(slot_id)
-                observation = {
-                    "slot_id": slot_id,
-                    "observation_index": controllers[slot_id].observation_count,
-                }
-                try:
-                    bounds = slot_pixel_bounds(slot, config)
-                    crop = roi_to_classifier_crop(frame.image, slot, config)
-                except CropGeometryError as exc:
-                    frame_failed = True
-                    counters["observations_failed"] += 1
-                    observation["error"] = "%s: %s" % (ERROR_CROP_GEOMETRY, exc)
-                    errors.append({
-                        "category": ERROR_CROP_GEOMETRY,
-                        "stage": "crop",
-                        "frame_index": int(frame.index),
-                        "image_id": frame_image_id,
-                        "image_ref": frame_image_ref,
-                        "slot_id": slot_id,
-                        "error": observation["error"],
-                    })
-                    observations.append(observation)
-                    continue
-
-                calls_before = counting.calls
-                try:
-                    result = controllers[slot_id].observe(crop)
-                except Exception as exc:
-                    entered_classifier = counting.calls > calls_before
-                    frame_failed = True
-                    counters["observations_failed"] += 1
-                    category = (
-                        ERROR_CLASSIFIER if entered_classifier
-                        else ERROR_B2_PROCESSING
-                    )
-                    stage = "classifier" if entered_classifier else "b2_observe"
-                    observation["error"] = "%s: %s: %s" % (
-                        category, type(exc).__name__, exc)
-                    errors.append({
-                        "category": category,
-                        "stage": stage,
-                        "frame_index": int(frame.index),
-                        "image_id": frame_image_id,
-                        "image_ref": frame_image_ref,
-                        "slot_id": slot_id,
-                        "error": observation["error"],
-                    })
-                    observations.append(observation)
-                    continue
-
-                observation.update({
-                    "roi_bounds": [int(v) for v in bounds],
-                    "crop_size": [int(crop.shape[1]), int(crop.shape[0])],
-                    "change_score": result.change_score,
-                    "invoked": bool(result.invoked),
-                    "reason": result.reason,
-                    "prediction": result.prediction,
-                    "state": result.state,
-                    "observations_since_classification": (
-                        result.observations_since_classification),
-                    "invocation_count": result.invocation_count,
-                    "observation_count": result.observation_count,
-                })
-                observations.append(observation)
-                counters["observations_succeeded"] += 1
-                if result.invoked:
-                    transition = states.record(
-                        slot_id, result.prediction, result.observation_index,
-                        frame.index,
-                    )
-                    events.append(make_event(
-                        run_id, fingerprint, len(events), frame.index,
-                        frame_image_id, frame_image_ref, slot_id,
-                        transition.event_type, transition.previous,
-                        transition.current, result.reason,
-                        result.observation_index, classifier_kind,
-                    ))
-
-            if preview_writer is not None:
-                try:
-                    preview_writer(frame, config, observations)
-                except Exception as exc:
-                    frame_failed = True
-                    errors.append({
-                        "category": ERROR_PREVIEW,
-                        "stage": "preview",
-                        "frame_index": int(frame.index),
-                        "image_id": frame_image_id,
-                        "image_ref": frame_image_ref,
-                        "error": "%s: %s: %s" % (
-                            ERROR_PREVIEW, type(exc).__name__, exc),
-                    })
-
-            frames_out.append({
-                "frame_index": int(frame.index),
-                "image_id": frame_image_id,
-                "image_ref": frame_image_ref,
-                "observations": observations,
-                "failed": bool(frame_failed),
-            })
-            if frame_failed:
+            frame_result = processor.process_frame(
+                frame, image_id=frame_image_id, image_ref=frame_image_ref
+            )
+            errors.extend(frame_result.errors)
+            frames_out.append(frame_result.to_frame_record())
+            if frame_result.failed:
                 counters["frames_failed"] += 1
             else:
                 counters["frames_processed"] += 1
     finally:
         source.close()
 
-    counters["classifier_invocations"] = counting.calls
+    obs_counters = processor.observation_counters()
+    counters["observations_due"] = obs_counters["observations_due"]
+    counters["observations_succeeded"] = obs_counters["observations_succeeded"]
+    counters["observations_failed"] = obs_counters["observations_failed"]
+    counters["classifier_invocations"] = obs_counters["classifier_invocations"]
     counters["frames_not_attempted"] = max(
         0, counters["frames_expected"] - counters["frames_attempted"]
     )
@@ -691,15 +589,18 @@ def run_image_replay(
     else:
         status = STATUS_COMPLETE
 
-    cadence_stats = sampler.stats()
+    events = processor.events()
+    cadence_stats = processor.cadence_stats()
     counts_by_type = event_counts(events)
+    state_snapshots = processor.slot_states()
+    ctrl_stats = processor.controller_stats()
     return {
         "configuration": {
             "classifier_kind": classifier_kind,
             "classifier_descriptor": descriptor,
             "reproducible": descriptor_is_reproducible(descriptor),
             "stride": stride,
-            "cadence_mode": cadence.mode,
+            "cadence_mode": MODE_FRAME_STRIDE,
             "frames_in_manifest": len(source.manifest),
             "slots": list(config.slot_ids),
             "frame_size": None if seen_size is None else list(seen_size),
@@ -731,15 +632,15 @@ def run_image_replay(
             "error_count": len(errors),
             "event_count": len(events),
             "event_counts": counts_by_type,
-            "state_snapshots": states.snapshot(),
-            "classifications": states.classification_count,
+            "state_snapshots": state_snapshots,
+            "classifications": processor.classification_count(),
             "cadence": cadence_stats,
             "slot_states": {
                 slot_id: {
-                    "state": controllers[slot_id].state,
-                    "observation_count": controllers[slot_id].observation_count,
-                    "invocation_count": controllers[slot_id].invocation_count,
-                    "last_confirmed_class": states.state(slot_id),
+                    "state": ctrl_stats[slot_id]["state"],
+                    "observation_count": ctrl_stats[slot_id]["observation_count"],
+                    "invocation_count": ctrl_stats[slot_id]["invocation_count"],
+                    "last_confirmed_class": state_snapshots[slot_id],
                 }
                 for slot_id in config.slot_ids
             },
