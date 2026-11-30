@@ -450,3 +450,78 @@ def test_descriptor_construction_is_never_caller_asserted():
     descriptor = build_classifier_descriptor(CLASSIFIER_TEST_DOUBLE,
                                              threshold=127.5)
     assert descriptor == {"kind": CLASSIFIER_TEST_DOUBLE, "threshold": 127.5}
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.7H — Verified SmallCNN metadata construction guard
+# ---------------------------------------------------------------------------
+
+
+def test_public_constructor_rejects_caller_asserted_weight_sha256():
+    with pytest.raises(TypeError):
+        SmallCNNClassifier(FakeModel(), FakeTorch(), "cpu",
+                           weight_sha256=FAKE_SHA)
+
+
+def test_public_constructor_sets_weight_sha256_none_and_read_only():
+    classifier = SmallCNNClassifier(FakeModel(), FakeTorch(), "cpu")
+    assert classifier.weight_sha256 is None
+    with pytest.raises(AttributeError):
+        classifier.weight_sha256 = FAKE_SHA
+
+
+def test_internal_verified_factory_requires_module_token():
+    from jetson_cv.runtime.smallcnn import SmallCNNWeightError
+
+    with pytest.raises(SmallCNNWeightError):
+        SmallCNNClassifier._from_verified_weights(
+            FakeModel(), FakeTorch(), "cpu", FAKE_SHA)
+    with pytest.raises(SmallCNNWeightError):
+        SmallCNNClassifier._from_verified_weights(
+            FakeModel(), FakeTorch(), "cpu", FAKE_SHA, _token=object())
+
+
+def test_loader_stores_digest_returned_by_verify_weight_file(
+        tmp_path, monkeypatch):
+    import jetson_cv.runtime.smallcnn as smallcnn_module
+
+    weight, actual_sha = make_weight_file(tmp_path)
+    returned_sha = "b" * 64
+    calls = []
+
+    def fake_verify(path, expected):
+        calls.append((str(path), expected))
+        return returned_sha
+
+    monkeypatch.setattr(smallcnn_module, "verify_weight_file", fake_verify)
+    classifier = smallcnn_module.load_smallcnn_classifier(
+        weight, actual_sha, device="cpu",
+        model_factory=lambda: FakeModel(), torch_module=FakeTorch())
+    assert calls == [(weight, actual_sha)]
+    assert classifier.weight_sha256 == returned_sha
+    assert classifier.weight_sha256 != actual_sha
+
+
+def test_loader_mismatching_sha_returns_no_classifier(tmp_path):
+    from jetson_cv.runtime.smallcnn import SmallCNNWeightError
+
+    weight, _ = make_weight_file(tmp_path)
+    with pytest.raises(SmallCNNWeightError):
+        load_smallcnn_classifier(
+            weight, OTHER_SHA, device="cpu",
+            model_factory=lambda: FakeModel(), torch_module=FakeTorch())
+
+
+def test_loader_failed_model_load_returns_no_classifier(tmp_path):
+    from jetson_cv.runtime.smallcnn import SmallCNNWeightError
+
+    weight, sha = make_weight_file(tmp_path)
+
+    class BrokenTorch(FakeTorch):
+        def load(self, *args, **kwargs):
+            raise RuntimeError("corrupt state dict")
+
+    with pytest.raises(SmallCNNWeightError):
+        load_smallcnn_classifier(
+            weight, sha, device="cpu",
+            model_factory=lambda: FakeModel(), torch_module=BrokenTorch())

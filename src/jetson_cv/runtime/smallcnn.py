@@ -255,6 +255,9 @@ def _predict_tensor(model, tensor, torch_module):
     return prediction
 
 
+_VERIFICATION_TOKEN = object()
+
+
 class SmallCNNClassifier(object):
     """Callable BGR-crop classifier backed by a loaded SmallCNN.
 
@@ -264,11 +267,12 @@ class SmallCNNClassifier(object):
 
     ``weight_sha256`` is read-only provenance: it is set **only** by
     :func:`load_smallcnn_classifier` from the digest that
-    :func:`verify_weight_file` computed and matched. An unverified or
-    caller-asserted digest is never stored here.
+    :func:`verify_weight_file` computed and matched. Direct public
+    construction always produces an unverified instance with
+    ``weight_sha256 is None``.
     """
 
-    def __init__(self, model, torch_module, device, weight_sha256=None):
+    def __init__(self, model, torch_module, device):
         if model is None:
             raise SmallCNNError("a loaded model is required")
         if torch_module is None:
@@ -278,22 +282,34 @@ class SmallCNNClassifier(object):
                 "device must be one of %r, got %r"
                 % (list(_SUPPORTED_DEVICES), device)
             )
-        if weight_sha256 is not None:
-            if not isinstance(weight_sha256, str) or len(weight_sha256) != 64:
-                raise SmallCNNWeightError(
-                    "verified weight SHA-256 must be a 64-character hex digest"
-                )
-            try:
-                int(weight_sha256, 16)
-            except ValueError:
-                raise SmallCNNWeightError(
-                    "verified weight SHA-256 must be hexadecimal"
-                )
-            weight_sha256 = weight_sha256.lower()
         self._model = model
         self._torch = torch_module
         self._device = device
-        self._weight_sha256 = weight_sha256
+        self._weight_sha256 = None
+
+    @classmethod
+    def _from_verified_weights(
+        cls, model, torch_module, device, verified_sha256, _token=None
+    ):
+        """Internal factory used solely by :func:`load_smallcnn_classifier`."""
+        if _token is not _VERIFICATION_TOKEN:
+            raise SmallCNNWeightError(
+                "verified weight metadata can only be attached by "
+                "load_smallcnn_classifier()"
+            )
+        if not isinstance(verified_sha256, str) or len(verified_sha256) != 64:
+            raise SmallCNNWeightError(
+                "verified weight SHA-256 must be a 64-character hex digest"
+            )
+        try:
+            int(verified_sha256, 16)
+        except ValueError:
+            raise SmallCNNWeightError(
+                "verified weight SHA-256 must be hexadecimal"
+            )
+        instance = cls(model, torch_module, device)
+        instance._weight_sha256 = verified_sha256.lower()
+        return instance
 
     @property
     def device(self):
@@ -379,8 +395,12 @@ def load_smallcnn_classifier(
         if cuda_method is None:
             raise SmallCNNDeviceError("model has no cuda()")
         model = cuda_method()
-    classifier = SmallCNNClassifier(
-        model, torch_mod, device, weight_sha256=verified_sha256
+    classifier = SmallCNNClassifier._from_verified_weights(
+        model,
+        torch_mod,
+        device,
+        verified_sha256,
+        _token=_VERIFICATION_TOKEN,
     )
     # Rebind the (possibly device-moved) model so CPU/CUDA paths stay exact.
     classifier._model = model
