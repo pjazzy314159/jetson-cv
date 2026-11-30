@@ -25,6 +25,17 @@ metric whose required ground truth or measurement evidence is absent.
   figures, and synthetic fixtures. Historical figures stay quarantined and
   are never revived as current measurements.
 
+## Cross-dataset (LODO) protocol
+
+- Verify the official protocol against the original paper and challenge
+  materials before running or reporting anything.
+- Hold out an entire dataset/domain for testing and rotate the held-out
+  dataset. No target-domain leakage in training or tuning.
+- Record exclusions and potential selection bias; report per-fold results and
+  variability, not a single pooled number.
+- PLds access limitations stay explicit: never silently substitute another
+  dataset and claim complete LODO compliance.
+
 ## Occupancy replay (from credit package, frozen rules R1-R5)
 
 Pre-filtered eligible observations, day-separated splits, identical initial

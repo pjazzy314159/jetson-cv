@@ -9,13 +9,13 @@ steps). Contributor, environment, test, and Git rules live in `AGENTS.md`.
 - `runtime_architecture.md` — live-system target and per-component status.
 - `runtime_contracts.md` — frame source, ROI, cadence, B2, SmallCNN, and
   live-acquisition contracts.
-- `benchmark_protocols.md` — occupancy replay rules and the 10-step latency
-  methodology.
+- `benchmark_protocols.md` — task separation, comparison rules, LODO
+  protocol, occupancy replay rules, and the 10-step latency methodology.
 - `experimental_protocol_v2.md`, `data_reconstruction_report.md`,
   `ablation_plan.md`, `literature_review.md`, `novelty_assessment.md`,
   `dataset_licenses.md`, `baseline_comparison.csv` — protocol, reconstruction
-  and ablation evidence, literature and novelty analysis, dataset licensing,
-  and the verified baseline table.
+  and ablation evidence, literature and novelty analysis, per-dataset
+  licensing and access limits, and the verified baseline table.
 - `b3_proposal.md`, `live_b2_preflight.md`,
   `jetson_benchmark_report.md` — B3 proposal (REVISE), live-B2 preflight
   audit, and Jetson benchmark notes.

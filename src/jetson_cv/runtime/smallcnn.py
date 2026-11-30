@@ -31,7 +31,7 @@ from .frame_source import validate_frame_image, FrameValidationError
 SMALLCNN_INPUT_SIZE = 128
 SMALLCNN_NUM_CLASSES = 2
 
-NANO_WEIGHT_PATH = "/home/pjazzy/cls_full.pt"
+NANO_WEIGHT_PATH = os.path.expanduser("~/cls_full.pt")
 NANO_WEIGHT_SHA256 = (
     "427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc"
 )

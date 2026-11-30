@@ -12,15 +12,10 @@ Source: credit package `laptop/research/data-audit.md` (verified from files).
 Rules: never commit raw datasets, annotations, or identifiable plates/faces.
  Splits must be day-separated (frozen R1-R5); target camera/day never in training.
 
-## Cross-dataset (LODO) protocol
+## Cross-dataset evaluation
 
-- Verify the official protocol against the original paper and challenge
-  materials before running or reporting anything.
-- LODO holds out an entire dataset/domain for testing and rotates the held-out
-  dataset. No target-domain leakage in training or tuning.
-- Record exclusions and potential selection bias; report per-fold results and
-  variability, not a single pooled number.
-- PLds access limitations stay explicit: never silently substitute another
-  dataset and claim complete LODO compliance.
-- Licensing and redistribution conditions are source-specific; do not assume
-  one uniform license.
+Cross-dataset evaluation follows the LODO protocol in
+`benchmark_protocols.md` (same document set, Benchmark protocols section):
+hold out an entire dataset/domain for testing and rotate the held-out set.
+The PLds row above is the access record; licensing and redistribution
+conditions remain source-specific (no uniform license applies).
