@@ -14,10 +14,10 @@ canonical XML uses the neutral hostname `windows-host`.
 
 ## Result
 
-- **1005 collected, 1 deselected, 1004 passed, 0 failed, 0 errors, 0 skipped.**
+- **1010 collected, 1 deselected, 1009 passed, 0 failed, 0 errors, 0 skipped.**
 - The sole deselection is `test_reference_architecture_structure_real_torch`.
   Windows Application Control blocks `.venv\Lib\site-packages\torch\lib\shm.dll`.
-- Unit: 856 (benchmark_generators 4, cadence 33, classifier_binding 29, conformance_helpers 92, controller 31, cropping 65, csi_device_preflight 7, csi_frame_source 32, event_schema 36, frame_processor 8, frame_source 30, geometry 8, hardening 28, image_replay 26, live_consumer 30, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 148 (cli 18, consistency 5, dashboard_data 4, dashboard_smoke 6, live_session 40, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1).
+- Unit: 860 (benchmark_generators 4, cadence 33, classifier_binding 29, conformance_helpers 92, controller 31, cropping 65, csi_device_preflight 7, csi_frame_source 36, event_schema 36, frame_processor 8, frame_source 30, geometry 8, hardening 28, image_replay 26, live_consumer 30, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 149 (cli 18, consistency 5, dashboard_data 4, dashboard_smoke 6, live_session 41, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1).
 - [Canonical JUnit](junit.xml) contains the completed host-only run.
   The original Phase 4.8A JUnit with 927 tests is available in Git at
   commit `5eec895473bfc161b7575aaad6daef6a4673cfc8` under the same path.
@@ -25,6 +25,7 @@ canonical XML uses the neutral hostname `windows-host`.
 
 ## Coverage by acceptance area
 
+- Phase 5.0: five CSI startup cleanup regressions, including session teardown reporting.
 - Phase 4.9: 10 fake-capture LiveSession cases and 7 mocked CSI preflight cases.
   See the [CSI device acceptance protocol](../../docs/operations/csi_device_acceptance.md).
 - Detection metrics (IoU, greedy matching, AP all-point, AP50:95): hand-tested golden values.

@@ -8,6 +8,9 @@ and event sink run together on synthetic frames. This establishes host-side
 composition and lifecycle behavior. Device prerequisites and hardware require
 separate verification.
 
+The [Phase 5.0 readiness record](phase50_camera_smoke_test_readiness.md)
+contains the current gate status, outstanding evidence, and smoke-test approval parameters.
+
 ## Configured pipeline
 
 The existing defaults produce the following string.

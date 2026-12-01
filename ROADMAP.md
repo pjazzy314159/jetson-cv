@@ -40,7 +40,8 @@ it is not duplicated here. Historical thesis plans are superseded (see
 ## Next meaningful steps
 
 1. Confirm the camera and software prerequisites, then seek approval for a
-   bounded camera smoke test under the [CSI acceptance protocol](docs/operations/csi_device_acceptance.md).
+   bounded camera smoke test. The [Phase 5.0 readiness record](docs/operations/phase50_camera_smoke_test_readiness.md)
+   records the outstanding local Jetson preflight and camera identity checks.
 2. Validate real ROI geometry from an approved reference image and seek
    separate approval for a bounded on-device `LiveSession` baseline.
 3. Performance/resource telemetry from real runs (measured, not estimated).

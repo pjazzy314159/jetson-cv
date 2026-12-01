@@ -27,6 +27,8 @@ The camera and software observations above are historical. The current module
 and supported mode still require confirmation. Phase 4.9 device verification
 **NOT RUN — intentionally host-only**. The preflight tool and separate approval
 gates are documented in the [CSI device acceptance protocol](csi_device_acceptance.md).
+The [Phase 5.0 readiness record](phase50_camera_smoke_test_readiness.md)
+records the Windows execution context and the exact local Jetson command.
 
 ## Host versus device Python (do not mix them)
 

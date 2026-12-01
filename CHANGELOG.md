@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-01 — Phase 5.0 Jetson readiness review
+
+- Preserve the primary CSI startup exception when partial-capture release
+  also fails. Report the cleanup failure separately through LiveSession
+  without attempting release twice.
+- Record historical device evidence alongside the current configured
+  pipeline and prepare the local preflight and camera approval package.
+  The Windows execution context had no direct Jetson access. Camera
+  identity is unconfirmed, and the smoke and on-device session gates remain pending.
+
 ## 2026-12-01 — Phase 4.9 CSI adapter readiness
 
 - Checked the CSI adapter through the existing LiveSession chain with mocked

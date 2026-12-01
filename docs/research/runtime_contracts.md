@@ -626,6 +626,12 @@ on partial open failure or close. Ordinary capture-construction exceptions
 are reported as `FrameSourceError` with their original cause. An interrupt
 while probing a partial capture releases the handle before propagating.
 
+In Phase 5.0, a release failure during startup leaves the primary exception
+intact and attaches the original release exception as `cleanup_error`.
+The next `close()` reports that release failure without trying it again,
+allowing LiveSession to record failed teardown separately. Normal startup
+and the configured profile follow the existing contract.
+
 CSI reads deliver the decoded BGR `uint8` image as received, with a successful
 read index, a source-assigned monotonic read timestamp, and no source timestamp.
 Invalid images fail before mailbox publication. Read failure raises

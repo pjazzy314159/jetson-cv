@@ -54,6 +54,9 @@ device). Phase 4.9 verifies the CSI adapter through this chain with mocked
 capture. It also prepares the read-only preflight and approval gates. Device
 verification **NOT RUN — intentionally host-only**.
 See the [CSI device acceptance protocol](docs/operations/csi_device_acceptance.md).
+Phase 5.0 verified startup cleanup on the host. The Jetson is unavailable
+in the current execution context, and camera identity remains unconfirmed.
+See the [Phase 5.0 readiness record](docs/operations/phase50_camera_smoke_test_readiness.md).
 The device B2 live baseline and B3 controller prototype remain future work.
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
 Tailscale verified working 2026-11-25.
@@ -108,9 +111,9 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full supplemental host-only gate green: 1004 passed, 1 deselected
+- Full supplemental host-only gate green: 1009 passed, 1 deselected
   (`test_reference_architecture_structure_real_torch`, Windows Application
-  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.9),
+  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 5.0),
   consistency audit clean.
 
 ## Current limitations
