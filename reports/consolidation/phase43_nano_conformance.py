@@ -1,7 +1,7 @@
 """Bounded Nano offline conformance for Phase 4.3 (RUN ON NANO ONLY).
 
-Status: PASS (bounded, single execution 2026-11-25). The Nano was reachable
-via `jetson-ts` (Tailscale); the exact reviewed revision 78e3dfb was
+Status: PASS (bounded, single execution 2026-11-25). The device was reachable
+via authenticated SSH access; the exact reviewed revision 78e3dfb was
 provisioned to an isolated device directory, all prerequisites verified, and
 this script was executed exactly once with `--limit 9` (18 dataset + 10
 audit-control comparisons, all matched, exit 0). Full evidence:

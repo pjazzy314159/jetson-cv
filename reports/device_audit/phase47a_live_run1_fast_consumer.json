@@ -1,0 +1,23 @@
+{
+ "buffer_depth": 0,
+ "buffer_max_depth": 1,
+ "capture_interval_count": 300,
+ "capture_interval_max": 0.035657414999150205,
+ "capture_interval_mean": 0.03326433210000687,
+ "capture_interval_min": 0.018085665000398876,
+ "consumer_delay_ms": 0,
+ "drained_pending_frame": true,
+ "elapsed_seconds": 11.893596088000777,
+ "error": null,
+ "frames_acquired": 301,
+ "frames_consumed": 301,
+ "frames_overwritten": 0,
+ "last_capture_timestamp": 25421.969537622,
+ "last_frame_index": 300,
+ "read_failures": 0,
+ "status": "PASS",
+ "stop_timed_out": false,
+ "stopped_cleanly": true,
+ "target_frames": 300,
+ "worker_elapsed_seconds": 10.166704617000505
+}

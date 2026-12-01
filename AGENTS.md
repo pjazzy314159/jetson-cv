@@ -10,12 +10,28 @@
 
 ## Layout
 
+- Canonical documentation entry point: `docs/README.md`. The current
+  device gate status and prototype limitations are in
+  `docs/operations/jetson_prototype_acceptance.md`; research and evaluation
+  material is consolidated under `docs/research/`.
+
 - `src/jetson_cv/` — evaluation toolkit (metrics, replay, schemas). Pure Python.
 - `dashboard/` — Flask UI reading `experiments/results/` + `experiments/manifests/`.
 - `experiments/results/` — COPIED small result JSONs with provenance in
   `experiments/manifests/runs.json`. Never edit copied artifacts; update manifest.
 - `D:\research-data`, `D:\credit_submission` — READ-ONLY source archives.
 - Raw datasets / weights / engines / venvs / secrets are NEVER committed.
+
+## Provenance, privacy, and device safety
+
+- Preserve original source archives; do not modify or reorganize them. Record
+  manifests, SHA-256 hashes, provenance, and license details where appropriate.
+- Never publish identifiable camera footage, faces, plates, credentials,
+  tokens, or machine-specific private information. Never print secrets into
+  logs or reports.
+- Do not modify the Jetson software/device configuration without explicit
+  approval (no installs, upgrades, flashing, reboots, power/fan changes, or
+  file deletion during audits; read-only inspection only).
 
 ## Tests
 

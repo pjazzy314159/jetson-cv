@@ -59,9 +59,9 @@ def check_stale():
                 fail("%s contains stale phrase %r" % (rel, s))
 
 
-def check_junit():
-    root = ET.parse(os.path.join(BASE, "reports", "quality",
-                                 "junit.xml")).getroot().find("testsuite")
+def check_junit(junit_path=None):
+    path = junit_path or os.path.join(BASE, "reports", "quality", "junit.xml")
+    root = ET.parse(path).getroot().find("testsuite")
     n = int(root.get("tests"))
     f = int(root.get("failures", 0) or 0)
     e = int(root.get("errors", 0) or 0)
@@ -71,9 +71,9 @@ def check_junit():
     return n
 
 
-def check_counts(n):
-    t = io.open(os.path.join(BASE, "reports", "quality", "README.md"),
-                encoding="utf-8-sig").read()
+def check_counts(n, readme_path=None):
+    path = readme_path or os.path.join(BASE, "reports", "quality", "README.md")
+    t = io.open(path, encoding="utf-8-sig").read()
     m = re.search(r"Unit: (\d+) \(([^)]*)\)\. Integration: (\d+) \(([^)]*)\)",
                   t)
     if not m:
@@ -135,14 +135,13 @@ def live_collected_total():
     return int(m.group(1))
 
 
-def main():
+def main(junit_path=None, readme_path=None, include_junit=True):
     del FAIL[:]
     check_no_hardcoded_root()
     check_stale()
-    check_junit()
-    n = live_collected_total()
-    if n is not None:
-        check_counts(n)
+    if include_junit:
+        n = check_junit(junit_path=junit_path)
+        check_counts(n, readme_path=readme_path)
     check_v3_numbers()
     check_manifest_ts()
     if FAIL:
@@ -153,4 +152,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Repository consistency audit")
+    parser.add_argument("--junit", default=None, help="Path to JUnit XML")
+    parser.add_argument("--readme", default=None, help="Path to quality README")
+    args = parser.parse_args()
+    sys.exit(main(junit_path=args.junit, readme_path=args.readme))

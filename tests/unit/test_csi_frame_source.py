@@ -303,6 +303,43 @@ def test_open_releases_capture_when_is_opened_raises():
     source.close()
 
 
+@pytest.mark.parametrize("probe_error", [None, RuntimeError, KeyboardInterrupt, SystemExit])
+def test_open_preserves_primary_error_when_release_fails(probe_error):
+    capture = FakeCapture([], opened=False)
+    primary = probe_error("probe failed") if probe_error else None
+    cleanup = RuntimeError("release failed")
+
+    def is_opened():
+        if primary is not None:
+            raise primary
+        return False
+
+    def release():
+        capture.release_calls += 1
+        raise cleanup
+
+    capture.isOpened = is_opened
+    capture.release = release
+    source = CsiCameraFrameSource(capture_factory=factory_for(capture))
+    expected = probe_error if probe_error in (KeyboardInterrupt, SystemExit) else FrameSourceError
+    with pytest.raises(expected) as result:
+        source.open()
+    if expected is FrameSourceError:
+        assert result.value.__cause__ is primary
+    else:
+        assert result.value is primary
+    assert result.value.cleanup_error is cleanup
+    assert not source.is_open
+    with pytest.raises(FrameSourceError, match="failed startup cleanup"):
+        source.open()
+    with pytest.raises(RuntimeError, match="release failed") as close:
+        source.close()
+    assert close.value is cleanup
+    source.close()
+    assert capture.release_calls == 1
+    assert source.is_closed
+
+
 def test_read_after_close_raises_closed():
     capture = FakeCapture([bgr()])
     source = CsiCameraFrameSource(capture_factory=factory_for(capture))

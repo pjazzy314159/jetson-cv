@@ -5,7 +5,7 @@ grayscale signal uses cv2 (no PIL on Nano). Reports per-policy metrics +
 stage timings (load/decode, signal, preprocess, infer, update) and decision
 agreement vs the laptop replay is checked offline (compare JSONLs).
 torch+cv2+numpy only. Runs on Nano; SUBSET_JSON paths rewritten to $SPOT.
-Usage (on Nano): SPOT=/home/pjazzy/spotfull python3 nano_replay.py CONFIG OUT
+Usage (on Nano): SPOT="$HOME/spotfull" python3 nano_replay.py CONFIG OUT
 """
 import json, os, sys, time
 import cv2
@@ -13,7 +13,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-SPOT = os.environ.get("SPOT", "/home/pjazzy/spotfull")
+SPOT = os.environ.get("SPOT", os.path.expanduser("~/spotfull"))
 
 class SmallCNN(nn.Module):
     def __init__(self):
@@ -149,9 +149,9 @@ def summarize(all_recs):
 def main():
     cfg = json.load(open(sys.argv[1]))
     out_path = sys.argv[2]
-    weights = sys.argv[3] if len(sys.argv) > 3 else "/home/pjazzy/cls_full.pt"
+    weights = sys.argv[3] if len(sys.argv) > 3 else os.path.expanduser("~/cls_full.pt")
     manifest = json.load(open(sys.argv[4] if len(sys.argv) > 4
-                              else "/home/pjazzy/full_days.json"))
+                              else os.path.expanduser("~/full_days.json")))
     net = SmallCNN()
     net.load_state_dict(torch.load(weights, map_location="cpu"))
     net.eval()

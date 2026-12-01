@@ -4,7 +4,7 @@ No files were modified on the host or the Nano. No conformance run occurred.
 No inference or model loading was performed. `nano_replay.py` was read as
 plain text only, never imported.
 
-## Actual `full_days.json` structure (device: `/home/pjazzy/full_days.json`)
+## Actual `full_days.json` structure (device: `<device-home>/full_days.json`)
 
 - Root JSON type: `dict`, **960** top-level keys.
 - Key format: `DATE|CAM|SPACE`, e.g. `2015-11-20|01|184` (date, camera `01`,
@@ -20,9 +20,9 @@ plain text only, never imported.
 - Empty sequences: 0. Malformed entries: 0. All 18,982 relative paths unique.
 - First 10 sorted keys: `2015-11-20|01|184` … `2015-11-20|01|193`.
 
-## Reference interpretation (`/home/pjazzy/nano_replay.py`, 194 lines)
+## Reference interpretation (`<device-home>/nano_replay.py`, 194 lines)
 
-- L153–154: manifest loaded directly from `/home/pjazzy/full_days.json`.
+- L153–154: manifest loaded directly from `<device-home>/full_days.json`.
 - L167–168: `for key, segs in manifest.items():` / `for seg in segs:` —
   keys iterated unsorted, no date/camera/space regrouping.
 - L170–175: each `seg` becomes one `(image, label)` list passed whole to
@@ -65,7 +65,7 @@ Expected selection for the actual manifest with `--limit 9` (18 total):
   `O_2015-11-20_07.10_C01_184.jpg` → `O_2015-11-20_11.10_C01_184.jpg`.
 - Sequence 1 labels: `[0,0,0,0,0,0,0,0,0]`; paths
   `O_2015-11-20_07.10_C01_185.jpg` → `O_2015-11-20_11.10_C01_185.jpg`.
-- All 18 selected crops verified present under `/home/pjazzy/spotfull`.
+- All 18 selected crops verified present under `<device-home>/spotfull`.
 
 This amendment replaces — not silently reinterprets — the original protocol.
 No Nano conformance has been executed under either rule.

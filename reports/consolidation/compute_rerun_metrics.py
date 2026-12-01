@@ -1,7 +1,7 @@
 """Compute corrected metrics from the Nano per-observation rerun dump.
 
 Input: experiments/benchmarks/jetson/rerun_full_corrected.json
-(fetch of /tmp/rerun_full_corrected.json from jetson-ts).
+(fetch of /tmp/rerun_full_corrected.json via authenticated SSH access).
 - Per-policy corrected summarize() (true macro-F1, accuracy, confusion).
 - Paired cluster bootstrap (space clusters) for B2-vs-B0 and P1-vs-B0 diffs.
 Output: experiments/results/metrics_full_test.v3.json (VERIFIED recompute).

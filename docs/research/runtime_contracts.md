@@ -1,20 +1,14 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
-Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
-SmallCNN adapter, Phase 4.3.1 hardened conformance harness, Phase 4.4C
-bounded Nano conformance (PASS, single execution), and Phase 4.5A CSI frame
-source with bounded Nano capture smoke test (PASS, single execution)
-implemented and tested**.
+Status: Runtime components and detailed contracts are documented below.
+The current Phase 5.0 checkout passed Jetson readiness checks and a bounded
+10-frame CSI capture (10/10 valid, one open/close, confirmed shutdown).
+Earlier bounded Nano conformance and continuous acquisition evidence is
+preserved in `reports/device_audit/device_validation_history.md`.
+Host-side LiveSession composition remains validated with fake sources and
+synthetic frames only. Real-scene ROI and on-device LiveSession processing are
+not validated; Gate D is intentionally omitted from this prototype.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
-Nano offline conformance **PASSED its bounded check 2026-11-25** (exact
-revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
-10 audit-control comparisons, all matched; evidence in
-`reports/device_audit/`). A bounded 30-frame live CSI capture smoke test
-**PASSED 2026-11-25** (exact revision 0686f9d provisioned to an isolated
-device directory; camera opened, 30/30 valid frames, dimensions, indices,
-timestamps, clean shutdown verified; evidence in `reports/device_audit/`).
-Broader on-device validation (continuous streaming, ROI extraction, B2 live
-inference, FPS, power, deployment readiness) remains future work.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -22,7 +16,10 @@ system:
 - CSI/GStreamer camera adapter exists (`CsiCameraFrameSource`, Phase 4.5A);
   no continuous streaming, ROI, or live inference exists.
 - No real ROI polygons have been supplied or derived.
-- No crop extraction from full frames exists.
+- A camera-independent ROI-to-bbox crop **geometry utility** exists
+  (`cropping.py`, Phase 4.6B) — it is not a configured deployment pipeline:
+  there is no real ROI configuration and no integration with a live frame
+  source.
 - No live B2 integration exists; the B2 per-slot scheduler is an offline-tested
   component. The SmallCNN adapter is offline-tested with injected fakes on
   Windows; bounded Nano weight/decision conformance PASSED in Phase 4.4C
@@ -42,8 +39,17 @@ system:
 |---|---|---|
 | `src/jetson_cv/runtime/frame_source.py` | `Frame`, `FrameSource`, validation, EOF/error classes | Implemented |
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (camera-free; CSI lives in `csi.py`) |
-| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (32 host fake-capture tests; bounded 30-frame Nano capture PASS in Phase 4.5A at implementation commit `0686f9d`; Phase 4.5A.1 exception-path changes host-tested only, not rerun on Nano) |
+| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Host-tested through `LiveSession` in Phase 4.9. Historical 30-frame Nano capture passed in Phase 4.5A at `0686f9d`. |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
+| `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
+| `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
+| `src/jetson_cv/runtime/live.py` | `AcquisitionWorker`: continuous acquisition into the mailbox, with telemetry | Implemented (host tests + bounded Nano run, Phase 4.7A) |
+| `src/jetson_cv/runtime/image_replay.py` | Ordered image manifest → ROI crop → `frame_stride` cadence → B2 per slot → classifier → status-tagged report | Implemented, host-only (26 tests; synthetic fixtures) |
+| `src/jetson_cv/runtime/classifier_binding.py` | Shared classifier primitives (`CLASSIFIER_*`, `CountingClassifierWrapper`, `derive/bind/validate_classifier_descriptor`) re-exported by `image_replay` | Implemented, host-only (Phase 4.8B; lazy concrete-type imports, no heavy deps) |
+| `src/jetson_cv/runtime/errors.py` | Neutral `ImageSequenceError` shared by replay and processor | Implemented, host-only (Phase 4.8B) |
+| `src/jetson_cv/runtime/live_consumer.py` | `LiveFrameConsumer`: synchronous mailbox → `FrameProcessor` loop with canonical live IDs, overwrite-aware cadence, bounded summary | Implemented, host-only (Phase 4.8B, 22 tests; synthetic frames, no camera) |
+| `src/jetson_cv/runtime/state.py` | `SlotStateManager`: last confirmed class per slot, transition classification | Implemented (28 pure-Python tests) |
+| `src/jetson_cv/runtime/events.py` | Event schema v1, deterministic run fingerprint and event IDs, JSONL writer | Implemented (with replay tests) |
 | `src/jetson_cv/runtime/cadence.py` | `ObservationCadence`, `ObservationCadenceSampler` | Implemented (deployment cadence unset) |
 | `src/jetson_cv/runtime/b2.py` | Frozen B2 signal + per-slot scheduler | Implemented offline (immutable config, binary prediction validation; injected classifier) |
 | `src/jetson_cv/runtime/smallcnn.py` | SmallCNN adapter (preprocess + loader + classifier) | Implemented offline (Windows fake-torch tests; bounded Nano PASS in Phase 4.4C) |
@@ -233,12 +239,408 @@ Frame-stride decisions ignore capture timestamps entirely (including backwards
 jumps); this avoids wall-clock dependencies in replay. The default in-memory
 clock is monotonic, and `time_interval` cadence rejects backwards timestamps.
 
+## 4b. ROI-to-crop geometry (Phase 4.6B)
+
+Implemented in `src/jetson_cv/runtime/cropping.py`. It converts a validated
+normalized ROI polygon into a classifier-ready BGR crop using the geometry
+reconstructed in Phase 4.6A.1 from the CNR-EXT patch inventory:
+
+1. `normalized_polygon_to_pixel_bounds` — axis-aligned bounding box of the
+   polygon, mapped with round-half-up (`floor(v * dim + 0.5)`) on both edges
+   so decimal-normalized values are not expanded by a pixel and `1.0` maps to
+   the frame size as the **exclusive** end. The rectangle is half-open:
+   `[x0, x1) x [y0, y1)`.
+2. `crop_slot` / `crop_bounds` — extract that rectangle as an independent
+   contiguous BGR `uint8` copy; the source frame is never mutated and no view
+   escapes.
+3. `resize_max_side` — aspect-preserving resize so the **longer side is
+   exactly 150 px**, shorter side rounded (min 1 px), no square forcing, no
+   mask, no rotation, no rectification. An already-150-long crop is returned
+   without resampling.
+4. `roi_to_classifier_crop` — steps 1–3 chained for one slot.
+
+The existing `smallcnn.preprocess_crop` is **unchanged** and stays responsible
+for BGR→RGB, 128×128 resize, `/255`, and NCHW; the chain is
+`BGR frame → bbox crop → max-side-150 → preprocess_crop → (1, 3, 128, 128)`.
+
+Error policy: a frame whose size differs from the ROI `reference_frame` is
+rejected (normalized coordinates would otherwise be silently reinterpreted);
+degenerate rectangles, out-of-range polygons, invalid frames, and rectangles
+outside the image are rejected. Polygons **touching** the frame edge are valid
+and map exactly to the edge — nothing is clipped silently.
+
+Evidence and its limits: the rule matches all 18,982 evaluated CNR-EXT patch
+dimensions exactly and nine full-frame comparisons within 0.51 px, with no
+margin (0.8×–1.2× box-scale sweep peaks at 1.0×). The original authors'
+extraction code is unavailable and the original interpolation kernel is
+**NOT VERIFIED**; `INTER_LINEAR` is an explicit choice, not proven parity. No
+real camera ROI configuration exists yet, and no accuracy on the deployment
+viewpoint is established.
+
+## 4c. Continuous acquisition with bounded handoff (Phase 4.7A)
+
+Two small modules add the acquisition layer without touching the CSI adapter:
+
+```text
+CsiCameraFrameSource -> AcquisitionWorker (one producer thread)
+                     -> LatestFrameMailbox (capacity exactly 1)
+                     -> consumer / runtime loop
+```
+
+**`mailbox.LatestFrameMailbox`** — thread-safe single-slot handoff. Publishing
+while a frame is pending replaces it and increments `overwritten`; `consume`
+waits on a condition variable (no busy-spin) and returns each frame at most
+once; `close()` wakes waiters, a pending frame drains once and then `None` is
+returned. The original `Frame` object is stored unchanged, so source-assigned
+`index`/`capture_timestamp`/`source_timestamp` are preserved and nothing is
+invented. Capacity is not configurable. The producer must not mutate an image
+after publishing; a consumer that retains or modifies a frame must copy it.
+
+**`live.AcquisitionWorker`** — opens the source once, in the caller's thread
+(so open failures are reported synchronously), then runs a single producer
+thread that publishes every decoded frame. A `FrameReadError` ends the loop,
+is recorded, and the source is closed in that same thread — never concurrently
+from another thread — with no silent reconnect and no retry. A read aborted by
+the worker's own shutdown is not counted as a camera fault. `request_stop()`
+signals without waiting; `stop(timeout)` joins and reports honestly
+(`stop_timed_out=True`, `running=True`) if a blocking read prevents exit. A
+worker is single-use: restart raises `WorkerStateError`; create a new worker and
+source instead.
+
+**Telemetry** (`snapshot()`) keeps counters distinct: `frames_read`,
+`frames_published`, `frames_overwritten`, `frames_consumed`, `buffer_depth`,
+`buffer_max_depth`, `read_failures`, `running`, `stop_timed_out`,
+`last_frame_index`, `last_capture_timestamp`, `elapsed_seconds`, plus
+capture-interval mean/min/max/count computed from the source's monotonic
+timestamps. No FPS is derived from the nominal GStreamer configuration.
+
+**Bounded smoke test**: `tools/csi_live_smoke.py` (Nano only) acquires a
+bounded number of frames (default 300), consumes them through the mailbox with
+an optional consumer delay, prints one JSON object, and exits non-zero on
+open/read/lifecycle failure. It writes no images and runs no inference.
+
+Nano evidence (2026-11-26, revision `95839a0`): 301 frames / 0 overwrites with
+a fast consumer, and 302 frames / 167 consumed / 135 overwritten with a 60 ms
+consumer delay; accounting held (`consumed + overwritten = acquired`), buffer
+max depth stayed 1, no read failures, clean shutdown.
+See `reports/device_audit/device_validation_history.md#phase47a-live-buffer`.
+
+## 4d. Host image-sequence replay (Phase 4.7B)
+
+`runtime/image_replay.py` wires the existing pieces into the first end-to-end
+slot pipeline, for **still images only** (no camera, no Jetson):
+
+```text
+ordered manifest -> ImageSequenceFrameSource -> ROI validation
+                 -> cropping.roi_to_classifier_crop -> frame_stride cadence
+                 -> one B2SlotController per slot -> classifier -> JSON report
+```
+
+- `ImageSequenceFrameSource` takes an explicit ordered list of paths (a bare
+  string is rejected: it has no defined order) and decodes lazily in `open()`
+  (OpenCV imported there). Frames are validated as BGR `uint8`, must share one
+  size, and that size must equal the ROI `reference_frame` exactly. Indices are
+  source-owned; `capture_timestamp` comes from the injected clock and
+  `source_timestamp` is always `None` (a still carries no capture instant).
+- `run_image_replay(...)` uses `frame_stride` cadence only, one controller per
+  slot, the frozen B2 policy unchanged, and the existing crop engine (no
+  duplicated geometry). Per-observation output records the frame index and
+  path, slot ID, ROI pixel bounds, crop size, change score, invocation reason,
+  prediction, state and counters; errors are collected, not raised, so one bad
+  slot does not abort the replay.
+- Classifiers are explicitly labelled: `actual_smallcnn` (only when the weight
+  file loads and its SHA-256 verifies) or `injected_test_double`
+  (`MeanIntensityTestClassifier`, a deterministic brightness rule that is not a
+  model). Test-double predictions are never accuracy.
+- Reports are deterministic for identical inputs, and are flagged
+  `timestamps_are_synthetic: true` / `deterministic_replay: true`.
+
+`tools/image_replay.py` runs it from the command line
+(`--manifest`, `--roi`, `--stride`, optional `--weights`/`--weights-sha256`,
+`--device`, `--out`, `--preview-dir`). It writes nothing unless `--out` or
+`--preview-dir` is given.
+
+Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
+`reports/consolidation/runtime_host_validation.md#phase47b-image-replay`. **No real full-scene parking
+sequence exists on the host**, so this validates the pipeline shape, not
+real-scene recognition; device verification was intentionally not run.
+
+## 4e. Slot state and structured events (Phase 4.7C, hardened 4.7D–4.7E)
+
+Four things are deliberately kept apart:
+
+| Concept | Where | Meaning |
+|---|---|---|
+| B2 classification decision | `runtime/b2.py` | `observe()` decides *whether* to invoke the classifier (first observation, `change`, `periodic_audit`) and records the prediction. |
+| State transition | `runtime/state.py` | The last **confirmed** class per slot, updated only from successful classifications. |
+| Event record | `runtime/events.py` | One schema-v1 record per state transition (initialized / changed / confirmed). |
+| Replay execution error | `runtime/image_replay.py` | Frame-read, crop-geometry, classifier or preview failure — never a state event. |
+
+`SlotStateManager` rules (pure Python; no camera, OpenCV, torch or filesystem):
+
+- `Unknown → 0/1` ⇒ `slot_state_initialized`;
+- `0 → 1` or `1 → 0` ⇒ `slot_state_changed`;
+- same class again ⇒ `slot_state_confirmed`;
+- class must be the integer `0`/`1` (booleans rejected); slot IDs non-empty and
+  unique; observations must be recorded once per slot in increasing order, with
+  non-decreasing frame indices; `snapshot()` returns a copy.
+- Retained observations and failed classifier calls produce **no** transition and
+  no event. Class semantics (occupied/free) are not assumed anywhere.
+
+Event schema v1 fields: `event_schema_version`, `event_id`, `run_id`,
+`run_fingerprint`, `event_index`, `frame_index`, `image`, `slot_id`,
+`event_type`, `previous_class` (null on initialization), `current_class`,
+`b2_reason`, `b2_observation_index`, `classifier_kind`. No capture timestamps
+are recorded (the source is a still-image sequence).
+
+Deterministic identity:
+
+- `run_fingerprint` = SHA-256 over canonical JSON of the ordered **image content
+  hashes**, the normalized ROI configuration, the stride, the frozen B2
+  configuration, and the **classifier descriptor**. Absolute paths are excluded,
+  so identical content in another directory yields the same identity.
+- The classifier descriptor records every behaviour-affecting parameter:
+  `{"kind":"injected_test_double","threshold":127.5}` or
+  `{"kind":"actual_smallcnn","weight_sha256":"…","device":"cpu"}`. A classifier
+  whose configuration cannot be described is recorded as
+  `{"kind":…,"opaque":true}` and the report says `reproducible: false`; settings
+  are never guessed.
+- `run_id` = `run-` + fingerprint prefix; `event_id` = `evt-` + SHA-256 of
+  `run_id|event_index|frame|slot|type`. No clocks, no random UUIDs.
+- Images are referenced portably: `image_id` = ordinal + content-SHA prefix
+  (e.g. `f0000-1a2b3c4d5e6f`) and `image_ref` = the manifest-relative label
+  (`frames/frame_000.png`). Absolute local paths and usernames never appear in
+  deterministic fields; error entries also identify the frame by index/`image_id`.
+  A label alone is never the identity, so identical basenames in different
+  directories stay distinct. (Pre-4.7D artifacts used `path`/`image` fields;
+  those are historical and not part of the current contract.)
+- Portable references are enforced at **every** entry point: manifest entries
+  may be absolute inputs, but the label is sanitized or, for absolute paths,
+  replaced by ordinal + sanitized basename; explicit `image_labels` that are
+  absolute, drive-qualified, UNC, `..`-containing or otherwise non-portable are
+  rejected rather than trusted.
+- Schema v1 is validated explicitly by `events.validate_event()` and
+  `events.validate_event_sequence()`: exact field set, schema version 1, the
+  three event types, strict integer classes (0/1, booleans rejected),
+  `previous_class` null only for initialization, reason/type agreement,
+  contiguous indices from zero, non-decreasing frame indices, at most one event
+  per (frame, slot), optional ROI slot-order checking, unique ids, one run
+  identity, `run_id == "run-" + fingerprint[:16]`, recomputed `event_id`,
+  `image_id`/`image_ref` format rules, and no timestamp fields.
+- The classifier descriptor is validated against its kind and, where safely
+  inspectable, against the actual object (the test-double threshold must match);
+  malformed, non-finite, kind-mismatched or unverifiable descriptors are
+  rejected rather than silently replaced. `build_classifier_descriptor()`
+  degrades to `{"opaque": true}` when it cannot describe the classifier, while
+  `validate_classifier_descriptor()` rejects a supplied descriptor that claims
+  more than it can support; `compute_run_identity()` validates every descriptor,
+  so direct callers cannot bypass the check. A reproducible `actual_smallcnn`
+  descriptor needs the verified weight SHA **and** an explicit `cpu`/`cuda`
+  device.
+- Error messages are portable: rejected labels and missing files are reported by
+  frame index and sanitized reference only, and content hashing happens after the
+  existence check, so no raw absolute path can reach an exception, report, event
+  or CLI message.
+- Reproducibility is **bound to the runtime object**, not to the descriptor.
+  `events.validate_classifier_descriptor()` validates structure and
+  `compute_run_identity()` validates it again for identity, but neither can
+  prove a callable's behaviour (no object is passed). `image_replay.bind_classifier_descriptor()`
+  performs the object check at the `run_image_replay()` boundary before any
+  image is processed or identity computed:
+  - `injected_test_double` requires an exact `MeanIntensityTestClassifier` whose
+    threshold equals the descriptor's — duck-typed attributes and subclasses are
+    rejected;
+  - `actual_smallcnn` requires an exact
+    `jetson_cv.runtime.smallcnn.SmallCNNClassifier` carrying a **verified**
+    `weight_sha256` and an explicit `device` (both must match the descriptor);
+  - an opaque descriptor is valid for any callable but always yields
+    `reproducible: false` and is never upgraded.
+  `image_replay.derive_classifier_descriptor()` builds descriptors only from the
+  object, so caller-supplied SHA/device hints cannot create a claim.
+
+Replay status and exit codes: `COMPLETE` (0), `PARTIAL` (1: stopped early or any
+observation/preview failed), `FAILED` (1: no usable result, e.g. the first frame
+could not be read), invalid arguments/inputs (2: empty or malformed manifest,
+invalid entries, missing files, invalid ROI, non-positive stride).
+
+Frame accounting (Phase 4.7E) uses mutually exclusive dispositions with one
+diagnostic overlay:
+
+| Counter | Meaning |
+|---|---|
+| `frames_expected` | manifest entries |
+| `frames_attempted` | entries for which a read was attempted (a corrupt image counts) |
+| `frames_decoded` | successfully decoded — diagnostic, may overlap processed/failed |
+| `frames_processed` | completed every due slot **and** the preview with no frame-level error |
+| `frames_failed` | attempted entries with at least one decode/observation/preview error; each entry once |
+| `frames_not_attempted` | manifest tail never attempted after an early stop |
+
+Invariants (asserted by tests):
+`expected = attempted + not_attempted`, `attempted = processed + failed`,
+`processed + failed <= expected`. `frames_failed` counts unique entries, never
+errors, so several slot failures on one frame add several `summary.errors`
+entries but one failed frame. A decoded frame with a failed observation keeps
+its successful observations, state transitions and events and is reported
+`failed: true` with its `image_id`/`image_ref`; a corrupt entry is attempted and
+failed but not decoded/processed and still gets a stable failed-frame record.
+
+Observation/classifier counters stay separate: `observations_due`,
+`observations_succeeded`, `observations_failed`, `classifier_invocations`
+(incremented by a wrapper immediately before the callable runs, so calls that
+raise count while B2 signal/preprocessing failures — category `b2_processing`,
+stage `b2_observe` — do not).
+
+A PARTIAL report is still written so earlier successful observations, states and
+events are preserved.
+
+Evidence: `reports/consolidation/runtime_host_validation.md#phase47c-slot-events` and
+`reports/consolidation/runtime_host_validation.md#phase47d-replay-provenance` (historical formats; `path`/`image` fields) plus
+`reports/consolidation/runtime_host_validation.md#phase47e-invariants` (current format and invariants).
+
+## 4f. Live-frame consumer (Phase 4.8B, host-only)
+
+`runtime/live_consumer.py` connects an existing `LatestFrameMailbox` to an
+existing `FrameProcessor` without owning either side:
+
+```text
+AcquisitionWorker (producer thread) -> LatestFrameMailbox (capacity 1)
+                                    -> LiveFrameConsumer.run() (calling thread)
+                                    -> FrameProcessor.process_frame()
+```
+
+Ownership: the application/test owns the worker, mailbox, processor, and
+consumer. The consumer never opens a camera, starts/stops/joins a worker,
+closes the mailbox, reads files, or creates threads. `run()` is synchronous;
+`AcquisitionWorker` remains the only producer thread.
+
+Identity: `image_id` is the canonical `f<ordinal>-<12hex>` from
+`events.image_id(frame.index, sha256(shape|dtype|pixels))`; `image_ref` is the
+portable logical reference `live/frame_NNNNNN` (relative, never a path, never
+implying persistence). Non-`Frame` payloads raise `TypeError`; size/ordinal
+violations raise via `FrameProcessor` — never silently repaired.
+
+Cadence: overwrites are not failures. The sampler keys on source index
+(`frame_stride` due iff `index % stride == 0`); skipped indices yield no
+observation and never increment `failed_reads` (`note_failed_read()` is not
+called for skips). Order is preserved, nothing duplicates, and stride semantics
+match replay on the surviving subsequence.
+
+Event delivery: replay retains the full event history by default. For live
+operation, configure the processor with `event_sink` and `retain_events=False`.
+The sink receives each event synchronously, once and in sequence order. If it
+raises, processing stops, the original exception propagates, and delivery is
+never retried. A sink may have written before raising. The O(1)
+`events_emitted` count records calls that returned successfully. Each result
+still carries the events for its frame.
+
+Reporting: bounded `summary()` only (`frames_consumed/processed/failed`,
+`mailbox_overwritten`, `classifier_invocations`,
+`observations_due/succeeded/failed`, `events_emitted`, `callback_errors`,
+`status`, `producer_error`, `last_error`). The consumer retains counters
+without per-frame records. Status values are:
+
+- `idle` before the first run and `running` while consuming.
+- `completed` when the mailbox drains or the configured frame limit is reached.
+- `interrupted` when `stop_event` ends the loop.
+- `producer_failed` when a worker snapshot reports `last_error` (including
+  `end_of_stream`), `cleanup_error`, or `read_failures`. The observed error
+  remains visible in later summaries, including without a worker argument.
+- `failed` when a consumer operation raises, including frame validation,
+  processing, event delivery, the result callback, or worker snapshot.
+  The original exception propagates and `last_error` records it. The
+  failed consumer cannot be run again.
+
+A consumer failure takes precedence over interruption, which takes precedence
+over a reported producer failure. A returned failed frame result is counted
+and the loop continues.
+
+See the [host quality report](../../reports/quality/README.md).
+
+## 4g. Live session composition (Phase 4.8C, host-only)
+
+`runtime/live_session.py` (`LiveSession`) composes the existing pieces —
+caller-supplied source, `AcquisitionWorker`, `LatestFrameMailbox`
+(capacity 1), `LiveFrameConsumer`, `FrameProcessor` — without reimplementing
+any of them and without new threads. All dependencies are explicit and
+injectable: a ready processor may be supplied, otherwise the session builds
+one from the caller's validated ROI config, classifier, run identity, and
+`event_sink` with `retain_events=False`. A prebuilt processor must expose
+`retains_events is False` and `has_event_sink is True` through public
+capabilities. The session verifies these at construction and uses the
+processor as configured. The source must provide callable `open()`,
+`read()`, and `close()`. A supplied worker must expose the exact session
+source and mailbox through its public properties. A supplied consumer must
+share the session mailbox and processor. The session requires validated ROI
+configuration when it builds the processor. No camera, model, or GStreamer
+pipeline is opened at import or construction.
+
+Lifecycle (each step tested): construct → `start()` opens the source exactly
+once and starts exactly one producer thread → consumer loop runs on the
+calling thread (source order among delivered frames; overwrite accounting
+preserved) → `request_stop()` → mailbox closes per its contract (session
+never closes it) with one pending-frame drain → worker joins with a bounded
+timeout → source closes exactly once (by the worker when its thread ran; by
+the session only when `start()` failed before thread creation, never
+concurrently with a live worker) → exactly one worker snapshot is stored and
+the final summary is assembled from it. `run()` is single-use, like the
+worker; `summary()` never re-snapshots.
+
+Failure outcomes: source open failure (`failed`/`start`, session closes the
+source); source read / producer / end-of-stream failures (`producer_failed`,
+preserving the worker's `end_of_stream` meaning for finite sources — not
+reinterpreted as clean completion); consumer/processor/sink/callback errors
+(terminal `failed`/`consume`, original re-raised); snapshot errors
+(`failed`/`snapshot`); stop (`interrupted`, precedence over producer
+failure); join timeout (`failed`/`shutdown` with `join_timed_out`, thread
+left to finish). Cleanup errors are recorded alongside — never over — the
+primary error. A slow synchronous sink back-pressures the consumer thread
+and increases mailbox overwrites; the sink is not performance-neutral.
+
+The final summary is JSON-serialisable and bounded: session status/stage,
+frame/observation/classifier counters, `mailbox_overwritten/closed`,
+`events_emitted` (processor) and `events_delivered` (successful calls through
+the session's sink wrapper, or `None` for a caller-owned processor sink),
+`callback_errors`, `producer_error`/`last_error`, worker outcome fields,
+`join_timed_out`, `source_closed_by_session`, `cleanup_errors`, and
+`shutdown_ok`. This flag is independent of processing status. It requires a
+successful join and confirmed worker cleanup, or a successful session-owned
+close on startup failure before a worker starts. A running worker, join
+timeout, stop error, or close error prevents confirmation. If the snapshot
+fails, the worker's public `cleanup_error` can confirm the close outcome
+after a successful join. Tests use fake sources and synthetic frames. Live CSI
+wiring, real ROI polygons, on-device execution, FPS, power, and energy remain
+unverified.
+
+## 4h. CSI adapter integration (Phase 4.9, host-only)
+
+The adapter imports OpenCV on explicit open and passes the configured pipeline
+and `CAP_GSTREAMER` to `VideoCapture`. It owns the capture and releases it
+on partial open failure or close. Ordinary capture-construction exceptions
+are reported as `FrameSourceError` with their original cause. An interrupt
+while probing a partial capture releases the handle before propagating.
+
+In Phase 5.0, a release failure during startup leaves the primary exception
+intact and attaches the original release exception as `cleanup_error`.
+The next `close()` reports that release failure without trying it again,
+allowing LiveSession to record failed teardown separately. Normal startup
+and the configured profile follow the existing contract.
+
+CSI reads deliver the decoded BGR `uint8` image as received, with a successful
+read index, a source-assigned monotonic read timestamp, and no source timestamp.
+Invalid images fail before mailbox publication. Read failure raises
+`FrameReadError`, closes the source, and is reported as producer failure
+during acquisition. A repeated close is safe.
+
+Host tests replace OpenCV capture creation and run the existing
+`LiveSession` composition with synthetic frames. The configured pipeline and
+later acceptance gates are in the [Jetson prototype acceptance guide](../operations/jetson_prototype_acceptance.md).
+Device verification **NOT RUN — intentionally host-only**.
+
 ## 5. B2 per-slot controller (Phase 4.2)
 
 Implemented in `src/jetson_cv/runtime/b2.py` as an offline-tested component.
-It reproduces the verified Nano B2 policy from
-`reports/device_audit/raw/nano_replay.py` (SHA-256
-`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`) without
+It reproduces the verified Nano B2 policy from the original Nano replay
+snapshot listed in the [device evidence provenance](../../reports/device_audit/raw/README.md) without
 camera access, ROI cropping, model loading, or inference.
 
 ### Signal
@@ -308,9 +710,9 @@ observed does not advance; observation selection remains the caller's job via
 ## 6. SmallCNN adapter (Phase 4.3, offline only)
 
 Implemented in `src/jetson_cv/runtime/smallcnn.py` for use as the injected
-classifier of the Phase 4.2 controller. Verified against
-`reports/device_audit/raw/nano_replay.py` (SHA-256
-`897edc49034cd4a3fbd73ca8030d8ec5bf5478526e098394861ddf007e363303`).
+classifier of the Phase 4.2 controller. Verification used the original
+`nano_replay.py` snapshot listed in the
+[device evidence provenance](../../reports/device_audit/raw/README.md).
 
 - Exact `SmallCNN` structure (`f`: Conv(3,16,5/2/2)-ReLU-MaxPool2,
   Conv(16,32,3/1/1)-ReLU-MaxPool2, Conv(32,64,3/1/1)-ReLU-AdaptiveAvgPool4;
@@ -323,7 +725,7 @@ classifier of the Phase 4.2 controller. Verified against
 - Weight integrity: explicit path + expected SHA-256 required; hash verified
   before load; missing/unreadable/mismatched files refused; strict state-dict
   load; `eval()` mode; explicit device. `device="cuda"` refuses silent CPU
-  fallback. Nano baseline path `/home/pjazzy/cls_full.pt`, SHA-256
+  fallback. Nano baseline path `<device-home>/cls_full.pt`, SHA-256
   `427ddc08d7c32a553823758949a986892e6950da22589c37e971ed152abb31dc`
   (re-verified on Nano in Phase 4.4C, see below).
 - No training, no shared model state across instances unless the caller shares

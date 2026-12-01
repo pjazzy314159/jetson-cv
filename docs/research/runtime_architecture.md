@@ -1,23 +1,31 @@
 # Runtime architecture target (Jetson Nano A02)
 
-Live system target. Status per component below. Offline parking-occupancy
-replay is evaluated. The CSI camera capture adapter is implemented and
-bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous live runtime
-integration is not yet implemented. ROI annotation/crop extraction is not
-implemented. B2 live inference is not implemented. End-to-end parking
-monitoring is not verified. Do not confuse replay metrics with live
+Live system target. The offline parking-occupancy replay is evaluated.
+The CSI adapter and bounded acquisition handoff have historical Nano evidence
+(Phases 4.5A and 4.7A). The current Phase 5.0 checkout separately passed
+readiness checks and a bounded CSI capture (10/10 valid frames, one open and
+close, confirmed shutdown); see
+`docs/operations/jetson_prototype_acceptance.md`. This capture validates CSI
+acquisition only, not sustained FPS or parking occupancy.
+
+The `LiveFrameConsumer` and `LiveSession` processing composition is
+host-tested with synthetic frames and fake sources. It has not been run as an
+on-device CSI LiveSession. Camera-specific ROI geometry is not available, B2
+live inference is not validated on a real scene, and end-to-end parking
+monitoring remains unverified. Gate D is intentionally omitted from the
+prototype acceptance scope. Do not confuse replay metrics with live
 performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
-| 1 | Camera / video input | Partially implemented (CSI adapter + bounded smoke test) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A, `src/jetson_cv/runtime/`); bounded 30-frame Nano capture smoke test PASSED; continuous streaming integration pending; CSI streamer `app.py` still opens the camera at import and is not used by the runtime |
-| 2 | Parking-space ROI configuration | Partially implemented (schema only) | Versioned normalized-coordinate schema v1 + validator implemented (polygon geometry, self-intersection, duplicate IDs); no real ROI polygons supplied; no masking or crop extraction |
+| 1 | Camera / video input | Partially implemented (CSI adapter + bounded handoff) | Platform-independent frame-source contract + deterministic in-memory/video-file adapters (Phase 4.1) plus `CsiCameraFrameSource` CSI/GStreamer adapter with bounded appsink (Phase 4.5A); `AcquisitionWorker` + capacity-1 `LatestFrameMailbox` provide continuous acquisition with measured overwrite telemetry (Phase 4.7A, Nano-verified). Host-testable live-frame consumer (`LiveFrameConsumer` → `FrameProcessor`, Phase 4.8B, host-only, synthetic frames) wires the mailbox to the shared per-frame core without camera/files; CSI streamer `app.py` remains unused by the runtime |
+| 2 | Parking-space ROI configuration | Partially implemented (schema + crop geometry + annotation tool) | Versioned normalized-coordinate schema v1 + validator (polygon geometry, self-intersection, duplicate IDs), Phase 4.6B `cropping.py` (ROI→bbox→max-side-150 BGR crop), and Phase 4.6C local annotation tool (`tools/roi_annotator/`, reference image only); no real ROI polygons supplied, no calibrated deployment camera, no masking/rectification |
 | 3 | Low-cost per-space change signal | Implemented and verified (offline) | 32x32 grayscale abs-diff, 0.074 ms p50 component measurement; live integration pending |
 | 4 | Inference scheduling controller | Partially implemented | B0/B1/B2/P1 replay logic verified offline; frozen B2 per-slot controller implemented and golden-tested offline with immutable config + binary prediction validation (Phase 4.2/4.3); live scheduler/model integration + B3: planned |
-| 5 | Occupancy classifier | Partially implemented (offline adapter + bounded Nano parity) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; SmallCNN runtime adapter implemented offline with hash-verified loader (Windows fake-torch tests); Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); TensorRT engine provenance NOT VERIFIED |
-| 6 | Per-space state manager | Partially implemented (offline only) | Per-slot B2 state + audit counters exist offline (immutable, transactional); replay-only today; live state/event wiring: planned |
-| 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); live audit loop: planned |
-| 8 | Event log and telemetry | Planned | Structured per-space events + resource telemetry; nothing collected live yet |
+| 5 | Occupancy classifier | Partially implemented (adapter + host pipeline) | SmallCNN `cls_full.pt`, 5.57 ms p50 component measurement; hash-verified loader; Nano weight re-verified + bounded on-device parity PASSED in Phase 4.4C (18 + 10 comparisons); driven end-to-end by the Phase 4.7B image-sequence replay on synthetic frames (host only); TensorRT engine provenance NOT VERIFIED |
+| 6 | Per-space state manager | Partially implemented (offline + host replay) | `runtime/state.py` tracks the last confirmed class per slot with initialized/changed/confirmed transitions (Phase 4.7C), fed by the image-sequence replay; live state/event wiring to the CSI path: planned |
+| 7 | Periodic verification | Partially implemented | B2 audit logic verified in replay; per-slot audit counter implemented offline (Phase 4.2); audit-driven confirmations surface as `slot_state_confirmed` events; live audit loop: planned |
+| 8 | Event log and telemetry | Partially implemented (structured events, file output) | Versioned event schema v1 with deterministic run/event identity and JSONL export from replay (Phase 4.7C); no live log sink, database, or resource telemetry yet |
 | 9 | Local monitoring interface | Partially implemented | Flask workbench reads stored records (verified offline); live stream view: planned |
 
 ## Phase 4.1 implemented foundation (2026-11-24; state at Phase 4.1 completion)
@@ -78,8 +86,8 @@ Implemented and tested offline on Windows (no camera, no Nano run):
   exactness, deterministic inference, invalid-output rejection.
 - Nano conformance predeclared in
   `reports/consolidation/phase43_nano_conformance.py` but NOT RUN in this
-  phase: Jetson unreachable (Tailscale starting; `jetson-ts`/`jetson-home`
-  SSH timed out). No weight re-verification, device/version check, or
+  phase: Jetson unreachable (Tailscale starting and SSH timing out over both
+  routes). No weight re-verification, device/version check, or
   decision-parity result at this phase (later established in Phase 4.4C).
 
 Still absent at this phase: Nano weight/SHA re-verification, on-device
@@ -155,11 +163,11 @@ Forensic record: `reports/consolidation/phase44a_manifest_forensics.md`.
 
 Phase 4.4C (bounded execution, PASS 2026-11-25) provisioned exact revision
 78e3dfb via Git bundle to the isolated Nano directory
-`/home/pjazzy/jetson-cv-conformance-78e3dfb`, verified all prerequisites
+`<device-home>/jetson-cv-conformance-78e3dfb`, verified all prerequisites
 (model/reference SHAs, frozen `thr` 12.0 / `audit` 8, manifest, 18/18 crops),
 and ran the amended harness once (`--limit 9`): 18 dataset + 10
 audit-control comparisons, all matched, exit 0, empty stderr. Evidence:
-`reports/device_audit/phase44c_preflight.md` +
+`reports/device_audit/device_validation_history.md#phase44c-preflight` +
 `reports/device_audit/phase44c_conformance.json`. Bounded parity only; no
 accuracy, FPS, power, or deployment claim.
 
@@ -170,12 +178,85 @@ builder, bounded `appsink max-buffers=1 drop=true sync=false`, lazy OpenCV,
 source-owned indices, monotonic capture timestamps, `FrameReadError` with
 deterministic release and no stale frames; 3.6-compatible, no Flask/ROI/B2/
 threading additions). Exact revision 0686f9d was provisioned to the isolated
-Nano directory `/home/pjazzy/jetson-cv-csi-0686f9d` and a bounded capture
+Nano directory `<device-home>/jetson-cv-csi-0686f9d` and a bounded capture
 smoke test ran once (IMX219 sensor, 30/30 valid BGR 720x1280 frames, exact
 indices 0-29, monotonic timestamps, clean close, exit 0). Evidence:
-`reports/device_audit/phase45a_csi_smoke.md` +
+`reports/device_audit/device_validation_history.md#phase45a-csi-smoke` +
 `reports/device_audit/phase45a_csi_smoke.json`. Capture smoke test only; no
 FPS, latency, power, ROI, B2 live inference, or deployment claim.
+
+## Phase 4.8B live-frame consumer (host-only, 2026-11-30)
+
+Host-testable wiring `AcquisitionWorker -> LatestFrameMailbox -> LiveFrameConsumer
+-> FrameProcessor` is implemented and tested with synthetic frames only (no CSI,
+no Jetson). `LiveFrameConsumer` (`src/jetson_cv/runtime/live_consumer.py`) is a
+synchronous single-consumer loop owned by the caller: it never opens cameras,
+starts workers, closes mailboxes, reads files, or creates threads. Frame
+identity is canonical (`frame.index` + SHA-256 over shape/dtype/pixels →
+`f<ordinal>-<12hex>`; logical ref `live/frame_NNNNNN`, never a path). Overwritten
+mailbox frames are not decode failures: the cadence sampler keys on source
+index (`index % stride == 0`), `note_failed_read()` is never called for skips,
+and stride semantics match replay on the surviving subsequence. Set
+`event_sink` and `retain_events=False` on the processor for live operation
+with bounded event memory. The sink receives each event synchronously in sequence
+order. The summary uses a running count of successful emissions.
+
+The summary reports `frames_consumed/processed/failed`, `mailbox_overwritten`,
+`classifier_invocations`, `observations_due/succeeded/failed`,
+`events_emitted`, `callback_errors`, `status`, `producer_error`, and
+`last_error`. Producer failure (via `run(worker=...)`),
+interruption (`stop_event`), and closure drain have explicit outcomes.
+Callback, processing, sink, and worker snapshot exceptions propagate and
+leave the consumer in the terminal `failed` state. See the
+[runtime contract](runtime_contracts.md#4f-live-frame-consumer-phase-48b-host-only)
+and [quality report](../../reports/quality/README.md).
+Device verification remains NOT RUN — intentionally host-only.
+
+## Phase 4.8C live session composition (host-only, 2026-12-01)
+
+`LiveSession` (`src/jetson_cv/runtime/live_session.py`) composes the
+existing pieces — caller-supplied source, `AcquisitionWorker`,
+`LatestFrameMailbox` (capacity 1), `LiveFrameConsumer`, and
+`FrameProcessor` — without reimplementing any of them and without new
+threads. All dependencies are explicit and injectable (a ready processor
+may be supplied, otherwise the session builds one with the caller's
+`event_sink` and `retain_events=False`). A prebuilt processor declares
+`retains_events=False` and `has_event_sink=True` through public properties.
+The session reports `events_delivered=None` for that caller-owned sink.
+A supplied worker must expose the identical source and mailbox used by the
+session. The source must provide `open()`, `read()`, and `close()`.
+The session owns the wiring and coordinated lifecycle: construct → `start()` (source opens
+exactly once, one producer thread) → consumer loop on the calling thread
+→ `request_stop()` → bounded worker join → exactly one worker snapshot →
+final summary. The source is closed exactly once: by the worker when its
+thread ran, by the session only when `start()` failed before thread
+creation (never concurrently with a live worker thread).
+
+Failure outcomes are explicit and non-overwriting: source open failure
+(`failed`/`start`, session closes the source); read/producer/`end_of_stream`
+failures (`producer_failed`, preserving the worker's `end_of_stream`
+meaning); consumer/processor/sink/callback errors (terminal `failed`/
+`consume`, original error re-raised); snapshot errors (`failed`/`snapshot`);
+stop (`interrupted`, taking precedence over producer failure); join timeout
+(`failed`/`shutdown` with `join_timed_out`, thread left to finish).
+Cleanup errors are recorded alongside — never over — the primary error.
+`shutdown_ok` tracks confirmed teardown independently of processing status.
+After a successful join, the worker's public cleanup outcome can confirm
+source close even if the telemetry snapshot fails.
+A slow synchronous sink back-pressures the consumer and increases mailbox
+overwrites. Host-tested only (fake sources, synthetic frames); no CSI
+execution, no real ROI polygons, no Jetson run.
+Device verification remains NOT RUN — intentionally host-only.
+
+## Phase 4.9 CSI adapter host integration
+
+The existing CSI source composes directly with `LiveSession`. The host test
+substitutes a scripted `cv2.VideoCapture` and verifies the GStreamer backend
+argument, ordered frames, producer failure propagation, sink delivery, and
+bounded shutdown. Downstream cropping and processing use the normal path.
+Camera identity, target mode, software status, and device capture require the
+future gates in the [CSI acceptance protocol](../operations/jetson_prototype_acceptance.md).
+Device verification **NOT RUN — intentionally host-only**.
 
 ## Suggested order (live baseline before B3)
 
@@ -184,8 +265,8 @@ FPS, latency, power, ROI, B2 live inference, or deployment claim.
    buffering stays in GStreamer by design, no Python queue.
 2. ROI configuration + validation (schema/validator exist; real annotations and
    overlay review pending).
-3. B2 live inference integration (first working live baseline; the per-slot
-   controller/audit logic exists offline, model and camera wiring pending).
+3. Use the host-tested CSI adapter and `LiveSession` for the separately
+   approved camera and live baseline gates.
 4. Per-slot state + periodic audit + structured event output (controller state
    and audit counters exist offline; event log and telemetry pending).
 5. Performance/resource telemetry.

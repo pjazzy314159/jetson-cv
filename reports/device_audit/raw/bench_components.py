@@ -11,14 +11,14 @@ import os
 import sys
 import time
 
-sys.path.insert(0, '/home/pjazzy')
+sys.path.insert(0, os.path.expanduser('~'))
 import cv2
 import numpy as np
 import torch
 
 import nano_replay as N
 
-HOME = '/home/pjazzy'
+HOME = os.path.expanduser('~')
 SPOT = os.environ.get('SPOT', HOME + '/spotfull')
 
 

@@ -1,85 +1,75 @@
-# ROADMAP.md — research + implementation milestones
+# ROADMAP — prototype closure and thesis delivery
 
-Single canonical plan. Historical thesis plans are superseded (see
-`docs/history/`).
+Phase-level implementation details are recorded in `CHANGELOG.md`. Supporting
+research, evaluation and validation evidence is indexed in [docs/README.md](docs/README.md).
 
-## Research track
+## Completed
 
-- [x] Evidence recovery, provenance, corrected Macro-F1, paired bootstrap.
-- [x] Full Nano rerun with per-observation dump + v3 metrics (2026-11-23).
-- [x] Prior-art survey v1 (MetaPKLot, Kim 2025, adaptive edge inference).
-- [ ] Primary-source spot-check of MetaPKLot tables before any benchmark claim.
-- [x] B3 prior-art decision record (specified, decision REVISE, not implemented — see `docs/research/b3_proposal.md`).
-- [ ] PLds access request for a future LODO fold (blocked, owner: dataset authors).
-- [ ] Pre-specified non-inferiority margin before any confirmatory comparison.
+- Reproducible offline CNRPark-EXT experiment with B0/B1/B2/P1 policies,
+  corrected Macro-F1, paired cluster bootstrap, per-observation records and
+  provenance.
+- Flask research workbench, run manifests, metrics, export and host-side tests.
+- Runtime foundation: frame-source adapters, ROI schema and crop geometry,
+  cadence sampler, B2 per-slot controller, SmallCNN adapter, state/events,
+  acquisition worker, capacity-one mailbox, FrameProcessor, LiveFrameConsumer
+  and LiveSession composition.
+- Host-side runtime integration through Phase 4.9 using synthetic frames and
+  fake capture/source objects. This verifies software composition and
+  lifecycle, not real-scene parking accuracy or device LiveSession behavior.
+- Historical bounded Jetson checks: Nano classifier conformance (Phase 4.4C),
+  CSI capture (Phase 4.5A), and continuous acquisition/mailbox handoff
+  (Phase 4.7A). See [device validation history](reports/device_audit/device_validation_history.md).
+- Current Phase 5.0 device readiness: Gate A hardware identity, Gate B
+  software readiness, static import/pipeline checks, and Gate C bounded CSI
+  capture all PASS. Gate C returned 10/10 valid frames with one open, one
+  close/release, and confirmed shutdown. See
+  [Jetson prototype acceptance](docs/operations/jetson_prototype_acceptance.md).
 
-## Implementation track
+## Prototype scope and limitations
 
-- [x] Offline replay (B0/B1/B2/P1), metrics, statistics, reaggregation CLI.
-- [x] Flask workbench with honest evidence states + export.
-- [x] Phase 4.1 frame-source contract + deterministic in-memory/video-file adapters
-  (no CSI adapter yet; no camera opened).
-- [x] Phase 4.1 versioned ROI schema v1 + validator (no real ROI polygons supplied;
-  no masking or crop extraction).
-- [x] Phase 4.1 explicit per-slot observation-cadence contract (frame-stride and
-  time-interval modes; deployment cadence unset).
-- [x] Phase 4.2 frozen B2 per-slot controller + 32x32 signal, golden-tested
-  offline with an injected classifier (no model loading or live integration).
-- [x] Phase 4.3 B2 hardening (immutable config, binary prediction validation) +
-  SmallCNN adapter, tested offline on Windows with synthetic fixtures and fake
-  torch/model doubles (Nano weight re-verification + on-device conformance
-  BLOCKED — Jetson unreachable, NOT RUN).
-- [x] Phase 4.3.1 hardened Nano conformance harness (strict validation, full
-  field-by-field comparison, audit-control sequence, PASS/FAIL/NOT_RUN
-  semantics) with host-side regression tests; Nano execution still BLOCKED /
-  NOT RUN (no SSH attempted in this phase).
-- [x] Phase 4.3.2 conformance diagnostic correctness (FAIL stays FAIL with zero
-  compared, separated dataset/audit accounting, strict prediction types) with
-  host-side regression tests; Nano execution still BLOCKED / NOT RUN.
-- [x] Phase 4.3.3 conformance execution boundaries (full per-observation
-  exception boundary, sequence abort with exact tail accounting, setup
-  failures as NOT_RUN JSON) with host-side regression tests; Nano execution
-  still BLOCKED / NOT RUN.
-- [x] Phase 4.3.4 final error-report closure (non-fatal environment metadata,
-  structured crop-read/controller-construction failures, JSON CLI argument
-  errors) with host-side regression tests; Nano execution still BLOCKED /
-  NOT RUN.
-- [x] Phase 4.4B conformance protocol amendment (explicit pre-execution fix:
-  first 2 sorted manifest keys with one wrapped sequence each replace the
-  unselectable "2 nested segments under the first key" rule; `sequence_index`
-  replaces `segment_index`) with host-side regression tests; superseded by the
-  Phase 4.4C bounded execution (no run under 4.4B itself).
-- [x] Phase 4.4C bounded Nano conformance (PASS 2026-11-25): exact revision
-  78e3dfb provisioned via Git bundle to an isolated Nano directory; model/
-  reference SHAs, frozen config, manifest, and 18/18 crops verified; harness
-  run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all
-  matched, exit 0. Evidence in `reports/device_audit/`. Bounded parity only.
-- [x] Phase 4.5A CSI/GStreamer frame source (PASS 2026-11-25):
-  `CsiCameraFrameSource` with explicit open/close, strict config, bounded
-  appsink, lazy OpenCV, 31 host fake-capture tests; exact revision 0686f9d
-  provisioned to an isolated Nano directory and a bounded 30-frame capture
-  smoke test passed (IMX219, valid BGR frames, exact indices, monotonic
-  timestamps, clean close). Evidence in `reports/device_audit/`. Capture
-  smoke only.
-- [ ] Live runtime frame acquisition + stable buffering (Phase 4.5A adapter
-  exists; continuous streaming integration still pending).
-- [ ] Real ROI annotation for the deployment camera + visual overlay review
-  (schema and validator already implemented).
-- [ ] B2 live inference integration (first working live baseline).
-- [ ] Per-slot state manager + periodic audit + structured event output.
-- [ ] Performance/resource telemetry (telemetered, not estimated).
-- [ ] B3 controller prototype (only after the B3 decision record + frozen eval protocol).
-- [ ] Controlled B3 vs B0/B1/B2/P1 comparison on held-out data.
-- [ ] Demo + reproducibility package.
+This is a research prototype, not a production parking-management system.
+The following are intentionally not acceptance gates for this delivery:
 
-## Blocked / future
+- Gate D: on-device LiveSession integration with a deployment ROI and
+  classifier — NOT RUN by scope decision, not failed.
+- Camera-specific parking-space polygons and viewpoint calibration.
+- Full-scene occupancy accuracy, vehicle tracking accuracy, or dwell-time
+  accuracy.
+- Sustained live FPS, end-to-end live latency, thermal/power/energy results,
+  multi-camera operation, and production persistence.
 
-- PKLot full recompute (images absent), power/energy (no instrumentation),
-  multi-camera, LLM/host reasoning.
+The research and component results remain useful, but they must not be
+presented as proof of end-to-end live monitoring. The thesis should make this
+boundary explicit in its methodology and limitations.
+
+## Remaining thesis and repository work
+
+1. Prepare a repeatable prototype demonstration using the existing host-tested
+   image-sequence path and clearly labelled synthetic/fixture inputs.
+2. Finalize the results and discussion chapters around the measured
+   CNRPark-EXT experiment, paired uncertainty, classifier-invocation reduction,
+   and component-level Jetson measurements.
+3. Include the Gate C hardware evidence and the Gate D scope limitation in
+   the methodology/limitations section.
+4. Verify documentation links, consistency checks, and host regression tests
+   before the final thesis/repository handoff.
+5. Consider B3 scheduling, additional datasets, real ROI calibration, or
+   on-device LiveSession testing only as separately scoped future work if
+   access and permission become available.
+
+## Research blockers (not prototype-release blockers)
+
+- PLds dataset access remains dependent on the original authors.
+- PKLot full recomputation remains blocked by unavailable images.
+- MetaPKLot numeric baselines still require primary-source spot-checking before
+  direct benchmark claims.
+- Power/energy measurements require suitable instrumentation.
+- B3 remains a specified candidate (decision REVISE), not an implemented or
+  validated result.
 
 ## Working agreements
 
-- Parameters frozen on train/val; held-out test never used for tuning.
-- Every milestone commits evidence + provenance, never just code.
-- Dashboard and docs distinguish VERIFIED / MEASURED / HISTORICAL /
-  SECONDARY_EXTRACTION_RECORDED / NOT_VERIFIED / BLOCKED / FUTURE_WORK.
+- Keep train/validation decisions separate from held-out test data.
+- Every reported result must trace to a committed artifact and provenance.
+- Distinguish VERIFIED, MEASURED, HISTORICAL, SYNTHETIC, NOT VERIFIED,
+  BLOCKED and FUTURE WORK; never turn missing evidence into zero.

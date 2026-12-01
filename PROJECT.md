@@ -23,17 +23,43 @@ Implemented and verified (committed evidence):
 - Component latency evidence (trigger 0.074 ms p50, classifier 5.57 ms p50).
 
 Partially implemented: dashboard, run manifests, statistics artifacts, offline
-runtime foundation (frame source, ROI, cadence, B2 controller, SmallCNN
-adapter, CSI camera adapter). Nano conformance for the adapter PASSED its bounded single-sample
+runtime foundation (frame source, ROI schema, ROI-to-bbox crop geometry,
+cadence, B2 controller, SmallCNN adapter, CSI camera adapter, continuous
+acquisition worker + capacity-1 latest-frame mailbox). Nano
+conformance for the adapter PASSED its bounded single-sample
 check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
-matched; see `reports/device_audit/phase44c_preflight.md`). Bounded Nano CSI
+matched; see `reports/device_audit/device_validation_history.md#phase44c-preflight`). Bounded Nano CSI
 capture smoke test PASSED (Phase 4.5A, 2026-11-25: 30/30 valid frames;
-see `reports/device_audit/phase45a_csi_smoke.md`). This does not constitute
-integrated live parking monitoring.
-Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
-B2 live baseline, B3 controller prototype (specified, not implemented).
+see `reports/device_audit/device_validation_history.md#phase45a-csi-smoke`). Continuous acquisition with
+bounded handoff PASSED on the Nano (Phase 4.7A, 2026-11-26: 301 frames with 0
+overwrites, then 302 frames with 135 overwrites under a slow consumer;
+see `reports/device_audit/device_validation_history.md#phase47a-live-buffer`). Camera-independent
+ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
+from the CNR-EXT patch inventory and host-tested only.
+Camera-specific ROI coordinates and the deployment viewpoint remain pending.
+The crop → cadence → B2 →
+classifier → per-slot state → structured events chain is implemented and
+host-verified on ordered still images (Phases 4.7B–4.8A, with shared core and
+classifier binding), plus a host-tested mailbox-to-processor consumer loop on
+synthetic frames (Phase 4.8B; no camera, no Jetson run) composed into a
+host-tested live session with coordinated start/stop/shutdown lifecycle
+(Phase 4.8C; still host-only, fake sources only). The session verifies
+bounded retention and sink configuration on prebuilt processors and requires
+supplied workers to use the exact session source and mailbox. It reports
+`events_delivered=None` for caller-owned processor sinks and records
+`shutdown_ok` independently of processing status. The runtime has portable report
+references, deterministic run/event identity, and reproducibility bound to the
+actual classifier object (exact adapter type, verified weight SHA, matching
+device). Phase 4.9 verifies the CSI adapter through this chain with mocked
+capture. It also prepares the read-only preflight and approval gates. Device
+verification **NOT RUN — intentionally host-only**.
+See the [CSI device acceptance protocol](docs/operations/jetson_prototype_acceptance.md).
+Phase 5.0 verified startup cleanup on the host. The Jetson is unavailable
+in the current execution context, and camera identity remains unconfirmed.
+See the [Phase 5.0 readiness record](docs/operations/jetson_prototype_acceptance.md).
+The device B2 live baseline and B3 controller prototype remain future work.
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
-Tailscale verified working 2026-11-25 (`jetson-ts`).
+Tailscale verified working 2026-11-25.
 
 ## Verified evidence (summary)
 
@@ -60,7 +86,7 @@ The verified B2 policy is the live baseline; no B3 runtime exists yet.
   on the Nano (supported descriptively by the v3 rerun; no equivalence claim).
 - H2: A risk- and staleness-aware scheduler (B3) can beat B2's
   accuracy/invocation trade-off under a global compute budget (open; specified
-  in `docs/research/b3_proposal.md`, not implemented, not validated).
+  in `docs/research/research_context.md#b3-proposal`, not implemented, not validated).
 
 ## Candidate differentiator
 
@@ -68,7 +94,7 @@ Reproducible edge-systems implementation and empirical evaluation on the Nano
 (per-space scheduling, provenance-bound replay, paired uncertainty), not a new
 general trigger algorithm: periodic + change-event gating with verification
 and stabilization is prior art (Kim et al., Sensors 2025, verified from the
-primary source). See `docs/research/novelty_assessment.md`.
+primary source). See `docs/research/research_context.md#novelty-assessment`.
 
 ## Explicit non-goals
 
@@ -85,15 +111,25 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full offline gate green: 471 tests, consistency audit clean.
+- Full supplemental host-only gate green: 1009 passed, 1 deselected
+  (`test_reference_architecture_structure_real_torch`, Windows Application
+  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 5.0),
+  consistency audit clean.
 
 ## Current limitations
 
 - Single dataset family (CNRPark-EXT) for verified metrics; PKLot historical
   occupied-F1 only; PLds blocked.
 - Gated replay is offline. CSI capture adapter: bounded 30-frame smoke test
-  passed (Phase 4.5A). ROI extraction and B2 live integration: not
-  implemented. End-to-end parking monitoring: not verified.
+  passed (Phase 4.5A). Continuous acquisition + capacity-1 frame handoff:
+  Nano-verified (Phase 4.7A). ROI-to-bbox crop geometry: implemented and
+  host-tested (Phase 4.6B). Full crop→cadence→B2→classifier chain: host-only
+  image-sequence verification on synthetic fixtures (Phases 4.7B–4.8A; no real
+  full-scene sequence, no ground truth); mailbox-to-processor consumer loop:
+  host-tested on synthetic frames (Phase 4.8B; no camera, no Jetson run).
+  The CSI adapter and LiveSession composition are host-tested with mocked
+  capture. Camera-specific ROI annotation and end-to-end parking monitoring
+  remain unverified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
 - MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.

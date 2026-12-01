@@ -64,12 +64,15 @@ crops, frozen configuration. Per-observation records persisted in
 - PLds LODO: blocked by dataset access (request from original authors).
 - Power/energy: not measured (no instrumentation); invocation reduction is not
   an energy claim.
-- Live CSI-camera deployment as a complete product: not verified; a bounded
-  30-frame capture smoke test passed on the Nano (Phase 4.5A), which does not
-  establish deployment readiness. The verified result is otherwise offline
-  replay plus component-level Jetson measurements.
+- Live parking-monitoring deployment: not verified and not part of the accepted
+  prototype scope. Current Phase 5.0 checkout passed a bounded CSI capture
+  (10/10 valid frames, one open/close, clean shutdown); this validates camera
+  acquisition only. The host-tested `LiveSession` composition has not been run
+  with CSI on the Jetson. Gate D (on-device LiveSession with real ROI and
+  classifier) is intentionally NOT RUN; there are no deployment ROI polygons,
+  real-viewpoint accuracy results, FPS or energy claims.
 - B3 risk-and-staleness scheduler: specified candidate only
-  (`docs/research/b3_proposal.md`, decision REVISE); not implemented, not validated.
+  (`docs/research/research_context.md#b3-proposal`, decision REVISE); not implemented, not validated.
 - LLM/host-side reasoning, multi-camera setup: future work.
 
 The original broad proposal (YOLO-first pipeline, tracking, dwell-time, LODO
@@ -97,8 +100,11 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
   `src/jetson_cv/runtime/` holds the frame-source contract, in-memory and
   video-file adapters, the CSI/GStreamer adapter (`CsiCameraFrameSource`;
   bounded Nano capture smoke-tested in Phase 4.5A), ROI schema and validator,
-  observation cadence, and the B2 per-slot controller + SmallCNN adapter
-  (offline-tested; B2 live integration not implemented).
+  observation cadence, the B2 per-slot controller + SmallCNN adapter
+  (offline-tested; B2 live integration not implemented), the shared
+  per-frame core (`FrameProcessor`, Phase 4.8A), and the host-testable
+  live-frame consumer (`LiveFrameConsumer` wiring mailbox to processor on
+  synthetic frames, Phase 4.8B; no camera, no Jetson run).
 - `dashboard/app.py` — Flask workbench (overview, metrics, benchmark,
   literature, novelty, data quality, CSV/JSON/Markdown export).
 - `experiments/results/` — result artifacts (v1 credit copies, v2 relabelled,
@@ -107,13 +113,24 @@ as zero. Synthetic fixtures are labelled and excluded from headlines.
   sensitivity).
 - `experiments/benchmarks/jetson/` — raw per-observation rerun dump + component
   latency samples from the Nano.
-- `docs/research/` — protocol, reconstruction, ablation, benchmarks, literature,
-  licenses, novelty, baseline comparison with evidence states.
+- `docs/research/` — research context, data/evaluation protocol, runtime
+  architecture, and runtime contracts.
+- `docs/operations/jetson_prototype_acceptance.md` — current device acceptance,
+  operating boundaries, and explicit prototype limitations.
 - `docs/history/` — superseded proposal (historical, not current scope).
-- `reports/` — consolidation notes, device audit raw logs, quality reports.
+- `reports/consolidation/runtime_host_validation.md` — consolidated Phases
+  4.7B–4.8A host evidence; `reports/device_audit/device_validation_history.md`
+  — historical bounded Jetson device checks; `reports/quality/` — host quality.
 - `D:\research-data`, `D:\credit_submission` — read-only source archives.
 
-See `PROJECT.md` (charter), `ROADMAP.md` (milestones), and `AGENTS.md` (environment boundaries, test policy, Git safety).
+See the [project charter](PROJECT.md), [roadmap](ROADMAP.md), and
+[repository conventions](AGENTS.md). Start with the [documentation index](docs/README.md)
+for the research and operating records. The [Jetson prototype acceptance guide]
+summarizes the current device evidence and limits. The [host quality report]
+records the latest test run.
+
+[Jetson prototype acceptance guide]: docs/operations/jetson_prototype_acceptance.md
+[host quality report]: reports/quality/README.md
 
 ## Status labels used in this repo
 

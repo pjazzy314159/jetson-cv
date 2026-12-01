@@ -180,6 +180,7 @@ class CsiCameraFrameSource(FrameSource):
             flip_method=self._flip_method,
         )
         self._capture = None
+        self._open_cleanup_error = None
         self._next_index = 0
 
     @property
@@ -200,41 +201,52 @@ class CsiCameraFrameSource(FrameSource):
 
     def open(self):
         self._ensure_open()
+        if self._open_cleanup_error is not None:
+            raise FrameSourceError(
+                "cannot reopen CSI source after failed startup cleanup"
+            ) from self._open_cleanup_error
         if self._capture is not None:
             return
-        if self._capture_factory is None:
-            try:
+        try:
+            if self._capture_factory is None:
                 import cv2
-            except ImportError as exc:
-                raise FrameSourceError(
-                    "OpenCV is required to open the CSI camera: %s" % (exc,)
-                )
-            capture = cv2.VideoCapture(self._pipeline, cv2.CAP_GSTREAMER)
-        else:
-            capture = self._capture_factory(self._pipeline)
+                capture = cv2.VideoCapture(self._pipeline, cv2.CAP_GSTREAMER)
+            else:
+                capture = self._capture_factory(self._pipeline)
+        except FrameSourceError:
+            raise
+        except Exception as exc:
+            raise FrameSourceError(
+                "could not create CSI capture (sensor %d): %s"
+                % (self._sensor_id, exc)
+            ) from exc
         if capture is None:
             raise FrameSourceError(
                 "CSI capture factory returned None for sensor %d"
                 % (self._sensor_id,)
             )
-        is_opened = getattr(capture, "isOpened", None)
         try:
-            opened = True if is_opened is None else bool(is_opened())
-        except Exception as exc:
-            release_on_error = getattr(capture, "release", None)
-            if release_on_error is not None:
-                release_on_error()
-            raise FrameSourceError(
-                "could not query CSI camera state (sensor %d): %s"
-                % (self._sensor_id, exc)
-            ) from exc
-        if not opened:
-            release = getattr(capture, "release", None)
-            if release is not None:
-                release()
-            raise FrameSourceError(
-                "could not open CSI camera (sensor %d)" % (self._sensor_id,)
-            )
+            try:
+                is_opened = getattr(capture, "isOpened", None)
+                opened = is_opened is None or bool(is_opened())
+            except Exception as exc:
+                raise FrameSourceError(
+                    "could not query CSI camera state (sensor %d): %s"
+                    % (self._sensor_id, exc)
+                ) from exc
+            if not opened:
+                raise FrameSourceError(
+                    "could not open CSI camera (sensor %d)" % (self._sensor_id,)
+                )
+        except BaseException as primary:
+            try:
+                release = getattr(capture, "release", None)
+                if release is not None:
+                    release()
+            except BaseException as cleanup:
+                primary.cleanup_error = cleanup
+                self._open_cleanup_error = cleanup
+            raise
         self._capture = capture
 
     def read(self):
@@ -275,6 +287,11 @@ class CsiCameraFrameSource(FrameSource):
             raise
 
     def _release(self):
+        if self._open_cleanup_error is not None:
+            # Report the failed release to the lifecycle owner without retrying it.
+            cleanup = self._open_cleanup_error
+            self._open_cleanup_error = None
+            raise cleanup
         capture = self._capture
         self._capture = None
         if capture is not None:

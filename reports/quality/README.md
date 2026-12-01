@@ -1,16 +1,33 @@
-# Quality report — 2026-11-25 (main; feature work merged per phase)
+# Quality report — 2026-12-01
 
 ## Command
 
-`.venv\Scripts\python.exe -m pytest -q -m "not jetson and not infra" --junitxml=reports/quality/junit.xml`
+Run the supplemental host-only gate.
+
+```powershell
+.venv\Scripts\python.exe -m pytest -p no:cacheprovider -m "not jetson and not infra" -k "not test_reference_architecture_structure_real_torch"
+```
+
+The canonical run used the same pytest selection. It collected test results
+in memory and generated JUnit after pytest returned successfully. The
+canonical XML uses the neutral hostname `windows-host`.
 
 ## Result
 
-- **Result: 471 passed**, 0 failed, 0 errors. Unit: 415 (benchmark_generators 4, cadence 33, conformance_helpers 92, controller 31, csi_frame_source 32, frame_source 30, geometry 8, hardening 28, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, roi_geometry 10, roi_schema 51, run_schema 5, runtime_syntax_compat 9, signal 12, smallcnn_adapter 29, statistics 9, video_frame_source 14). Integration: 56 (cli 18, consistency 4, dashboard_data 4, dashboard_smoke 6, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1). Total 471. Counts verified programmatically from junit.xml testcase classnames (see reports/consolidation/count_tests.py).
-- Machine XML: `reports/quality/junit.xml`.
+- **1010 collected, 1 deselected, 1009 passed, 0 failed, 0 errors, 0 skipped.**
+- The sole deselection is `test_reference_architecture_structure_real_torch`.
+  Windows Application Control blocks `.venv\Lib\site-packages\torch\lib\shm.dll`.
+- Unit: 860 (benchmark_generators 4, cadence 33, classifier_binding 29, conformance_helpers 92, controller 31, cropping 65, csi_device_preflight 7, csi_frame_source 36, event_schema 36, frame_processor 8, frame_source 30, geometry 8, hardening 28, image_replay 26, live_consumer 30, live_mailbox 16, live_worker 29, metrics_detection 6, metrics_dwell_benchmark 7, metrics_occupancy 5, portable_errors 52, replay_events 22, replay_provenance 25, roi_geometry 10, roi_schema 51, run_schema 5, runtime_invariants 69, runtime_syntax_compat 9, signal 12, slot_state 28, smallcnn_adapter 28, statistics 9, video_frame_source 14). Integration: 149 (cli 18, consistency 5, dashboard_data 4, dashboard_smoke 6, live_session 41, no_gt_no_accuracy 4, replay 6, replay_macrofix 8, roi_annotator 51, runtime_foundation 3, runtime_integration 2, smallcnn_runtime_integration 1).
+- [Canonical JUnit](junit.xml) contains the completed host-only run.
+  The original Phase 4.8A JUnit with 927 tests is available in Git at
+  commit `5eec895473bfc161b7575aaad6daef6a4673cfc8` under the same path.
+- Device verification remains **NOT RUN — intentionally host-only**.
 
 ## Coverage by acceptance area
 
+- Phase 5.0: five CSI startup cleanup regressions, including session teardown reporting.
+- Phase 4.9: 10 fake-capture LiveSession cases and 7 mocked CSI preflight cases.
+  See the [CSI device acceptance protocol](../../docs/operations/jetson_prototype_acceptance.md).
 - Detection metrics (IoU, greedy matching, AP all-point, AP50:95): hand-tested golden values.
 - Occupancy metrics (confusion, P/R/F1, Macro-F1): golden-tested; replay `summarize` cross-checked.
 - Tracking: gated — no GT in repo; harness refuses (ValueError path covered for detection/occupancy analogues).
@@ -27,8 +44,8 @@
 - Conformance execution boundaries (Phase 4.3.3, NOT RUN): full per-observation exception boundary, sequence abort with exact tail accounting, setup failures as NOT_RUN JSON. Host-side synthetic regression tests only; no Nano execution.
 - Final error-report closure (Phase 4.3.4, NOT RUN): non-fatal environment metadata, structured crop-read/controller-construction failures, JSON CLI argument errors. Host-side synthetic regression tests only; no Nano execution.
 - Protocol amendment (Phase 4.4B, NOT RUN): explicit pre-execution fix replacing the unselectable "2 nested segments under the first key" rule with first-2-sorted-keys/one-wrapped-sequence-each (`sequence_index` replaces `segment_index`), after read-only device forensics (960 keys / 18,982 obs). Host-side synthetic regression tests only; no Nano execution under either rule.
-- Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
-- CSI frame source + bounded capture (Phase 4.5A, PASS 2026-11-25): `CsiCameraFrameSource` with explicit open/close, strict config, bounded appsink, lazy OpenCV; 31 host fake-capture tests; exact revision 0686f9d provisioned to an isolated Nano directory and a bounded 30-frame capture smoke test passed (IMX219, valid frames, exact indices, clean close). Evidence: `reports/device_audit/phase45a_csi_smoke.md` + `phase45a_csi_smoke.json`. Capture smoke only.
+- Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/device_validation_history.md#phase44c-preflight` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
+- CSI frame source + bounded capture (Phase 4.5A, PASS 2026-11-25): `CsiCameraFrameSource` with explicit open/close, strict config, bounded appsink, lazy OpenCV; 31 host fake-capture tests; exact revision 0686f9d provisioned to an isolated Nano directory and a bounded 30-frame capture smoke test passed (IMX219, valid frames, exact indices, clean close). Evidence: `reports/device_audit/device_validation_history.md#phase45a-csi-smoke` + `phase45a_csi_smoke.json`. Capture smoke only.
 
 ## Skipped / blocked (honest, not silent)
 
@@ -36,10 +53,3 @@
 - `infra` marker: no DB/service in project — nothing to test.
 - CSI/live camera: bounded 30-frame capture smoke test passed on the Nano in Phase 4.5A (IMX219); no continuous streaming, FPS, power, ROI, or live-inference validation in this phase; otherwise deterministic offline runtime tests.
 - Lint/typecheck: no ruff/mypy config in repo; skipped (not applicable).
-
-## Git/staging hygiene (this pass)
-
-- Staged only: `src/`, `dashboard/`, `tests/`, `experiments/`, `docs/research/`,
-  `references/`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `requirements-dev.txt`,
-  `pytest.ini`, `reports/quality/`. No datasets, weights, engines, venv, secrets.
-
