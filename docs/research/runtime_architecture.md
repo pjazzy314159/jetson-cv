@@ -255,7 +255,7 @@ substitutes a scripted `cv2.VideoCapture` and verifies the GStreamer backend
 argument, ordered frames, producer failure propagation, sink delivery, and
 bounded shutdown. Downstream cropping and processing use the normal path.
 Camera identity, target mode, software status, and device capture require the
-future gates in the [CSI acceptance protocol](../operations/csi_device_acceptance.md).
+future gates in the [CSI acceptance protocol](../operations/jetson_prototype_acceptance.md).
 Device verification **NOT RUN — intentionally host-only**.
 
 ## Suggested order (live baseline before B3)
