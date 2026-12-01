@@ -1,8 +1,8 @@
-"""Integration tests for LiveSession composition (Phase 4.8C).
+"""Integration tests for LiveSession composition and the CSI adapter.
 
-Host-only: fake frame sources and synthetic frames. No CSI, GStreamer,
-camera, Jetson, or external services. Bounded synchronization timeouts only;
-no wall-clock dependence.
+Host-only: fake frame sources, fake OpenCV capture, and synthetic frames.
+No GStreamer pipeline, camera, Jetson, or external services. Synchronization
+uses bounded timeouts.
 """
 
 import ast
@@ -18,7 +18,8 @@ import pytest
 
 from jetson_cv.runtime import classifier_binding, image_replay
 from jetson_cv.runtime.events import validate_event, validate_event_sequence
-from jetson_cv.runtime.frame_source import Frame, FrameReadError
+from jetson_cv.runtime.csi import CsiCameraFrameSource
+from jetson_cv.runtime.frame_source import Frame, FrameReadError, FrameSourceError
 from jetson_cv.runtime.live_session import LiveSession
 from jetson_cv.runtime.mailbox import LatestFrameMailbox
 from jetson_cv.runtime.processor import FrameProcessor
@@ -879,3 +880,209 @@ def test_session_requires_callable_open():
     with pytest.raises(ValueError, match=r"provide open\(\)"):
         LiveSession(source)
     assert (source.opens, source.closes) == (0, 0)
+
+
+class FakeOpenCVCsiCapture:
+    """SYNTHETIC_TEST_FIXTURE with one consumer acknowledgement per read."""
+
+    def __init__(self, images=(), open_result=True):
+        self.images = iter(images)
+        self.open_result = open_result
+        self.next_read = threading.Semaphore(1)
+        self.read_calls = 0
+        self.release_calls = 0
+        self.read_threads = []
+
+    def isOpened(self):
+        if isinstance(self.open_result, BaseException):
+            raise self.open_result
+        return self.open_result
+
+    def read(self):
+        assert self.next_read.acquire(timeout=5), "consumer did not acknowledge"
+        self.read_calls += 1
+        self.read_threads.append(threading.get_ident())
+        image = next(self.images, None)
+        return image is not None, image
+
+    def release(self):
+        self.release_calls += 1
+
+
+def _fake_csi_source(monkeypatch, capture):
+    import cv2
+
+    calls = []
+    backend = cv2.CAP_GSTREAMER
+
+    def video_capture(*args):
+        calls.append((args, threading.get_ident()))
+        return capture
+
+    monkeypatch.setattr(cv2, "VideoCapture", video_capture)
+    clock = iter((1.0, 1.25, 1.75))
+    source = CsiCameraFrameSource(
+        sensor_id=2, capture_width=640, capture_height=480,
+        display_width=200, display_height=100, framerate=15,
+        flip_method=3, clock=lambda: next(clock),
+    )
+    assert not calls and not source.is_open
+    expected_pipeline = (
+        "nvarguscamerasrc sensor-id=2 ! "
+        "video/x-raw(memory:NVMM), width=640, height=480, framerate=15/1 ! "
+        "nvvidconv flip-method=3 ! "
+        "video/x-raw, width=200, height=100, format=BGRx ! "
+        "videoconvert ! video/x-raw, format=BGR ! "
+        "appsink max-buffers=1 drop=true sync=false"
+    )
+    return source, calls, (expected_pipeline, backend)
+
+
+def test_csi_session_delivers_ordered_frames_events_and_read_failure(monkeypatch):
+    class ObservedMailbox(LatestFrameMailbox):
+        def __init__(self):
+            super().__init__()
+            self.observed_frames = []
+
+        def publish(self, frame):
+            self.observed_frames.append(frame)
+            return super().publish(frame)
+
+    images = [_make_img(200, 10), _make_img(10, 240), _make_img(200, 10)]
+    images[0][0, 0] = (1, 2, 3)
+    capture = FakeOpenCVCsiCapture(images)
+    source, calls, expected = _fake_csi_source(monkeypatch, capture)
+    results, events = [], []
+    mailbox = ObservedMailbox()
+    caller_thread = threading.get_ident()
+
+    def acknowledge(result):
+        assert threading.get_ident() == caller_thread
+        results.append(result.frame_index)
+        capture.next_read.release()
+
+    session = _make_session(source, events=events, on_result=acknowledge,
+                            mailbox=mailbox)
+    assert not calls
+    report = session.run()
+    assert calls == [(expected, caller_thread)]
+    assert len(set(capture.read_threads)) == 1
+    assert capture.read_threads[0] != caller_thread
+    assert results == [0, 1, 2]
+    assert [frame.index for frame in mailbox.observed_frames] == results
+    assert [frame.capture_timestamp for frame in mailbox.observed_frames] == [1, 1.25, 1.75]
+    for frame, image in zip(mailbox.observed_frames, images):
+        assert frame.source_timestamp is None
+        assert frame.width == 200 and frame.height == 100
+        assert frame.image.dtype == np.uint8
+        np.testing.assert_array_equal(frame.image, image)
+    assert report["status"] == "producer_failed"
+    assert report["producer_error"].startswith("read:")
+    assert report["worker_read_failures"] == 1
+    assert report["worker_frames_published"] == report["frames_processed"] == 3
+    assert report["mailbox_overwritten"] == 0
+    assert report["events_delivered"] == report["events_emitted"] == len(events) > 1
+    assert [event["event_index"] for event in events] == list(range(len(events)))
+    validate_event_sequence(events)
+    assert session.processor.events() == []
+    assert session.summary() == report
+    assert report["shutdown_ok"] is True
+    source.close()
+    assert capture.read_calls == 4 and capture.release_calls == 1
+
+
+@pytest.mark.parametrize("open_result,error", [
+    (False, FrameSourceError),
+    (RuntimeError("probe failed"), FrameSourceError),
+    (KeyboardInterrupt(), KeyboardInterrupt),
+])
+def test_csi_session_cleans_up_partial_open(monkeypatch, open_result, error):
+    capture = FakeOpenCVCsiCapture(open_result=open_result)
+    source, calls, expected = _fake_csi_source(monkeypatch, capture)
+    session = _make_session(source)
+    with pytest.raises(error) as failure:
+        session.run()
+    if isinstance(open_result, RuntimeError):
+        assert failure.value.__cause__ is open_result
+    if isinstance(open_result, KeyboardInterrupt):
+        assert failure.value is open_result
+    assert calls == [(expected, threading.get_ident())]
+    assert capture.read_calls == 0 and capture.release_calls == 1
+    assert source.is_closed
+    report = session.summary()
+    assert (report["status"], report["stage"]) == ("failed", "start")
+    assert report["worker_started"] is False
+    assert report["shutdown_ok"] is True
+    source.close()
+    assert capture.release_calls == 1
+
+
+def test_csi_session_wraps_capture_construction_failure(monkeypatch):
+    source, _, expected = _fake_csi_source(monkeypatch, None)
+    calls = []
+    original = RuntimeError("backend constructor failed")
+
+    def create(*args):
+        calls.append(args)
+        raise original
+
+    monkeypatch.setattr(sys.modules["cv2"], "VideoCapture", create)
+    session = _make_session(source)
+    with pytest.raises(FrameSourceError, match="could not create CSI capture") as failure:
+        session.run()
+    assert failure.value.__cause__ is original
+    assert calls == [expected]
+    assert source.is_closed and session.summary()["shutdown_ok"] is True
+
+
+@pytest.mark.parametrize("image", [
+    np.empty((0, 200, 3), dtype=np.uint8),
+    np.zeros((100, 200), dtype=np.uint8),
+    np.zeros((100, 200, 3), dtype=np.float32),
+])
+def test_csi_session_rejects_invalid_frames_before_mailbox(monkeypatch, image):
+    capture = FakeOpenCVCsiCapture([image])
+    source, _, _ = _fake_csi_source(monkeypatch, capture)
+    report = _make_session(source).run()
+    assert report["status"] == "producer_failed"
+    assert "decoded CSI frame index 0 is invalid" in report["producer_error"]
+    assert report["worker_read_failures"] == 1
+    assert report["worker_frames_read"] == report["worker_frames_published"] == 0
+    assert report["frames_consumed"] == report["events_delivered"] == 0
+    assert report["shutdown_ok"] is True and capture.release_calls == 1
+
+
+def test_csi_session_stops_after_first_frame(monkeypatch):
+    capture = FakeOpenCVCsiCapture([_make_img(200, 10)])
+    source, _, _ = _fake_csi_source(monkeypatch, capture)
+
+    def stop_after_frame(_result):
+        session.request_stop()
+        capture.next_read.release()
+
+    session = _make_session(source, on_result=stop_after_frame, join_timeout=2)
+    report = session.run(max_frames=2)
+    assert report["status"] == "interrupted"
+    assert report["frames_processed"] == 1
+    assert report["worker_running"] is False
+    assert report["shutdown_ok"] is True and not report["join_timed_out"]
+    assert capture.release_calls == 1
+
+
+def test_csi_import_and_construction_start_no_capture_or_thread():
+    code = """
+import sys
+import threading
+
+def forbidden(*args, **kwargs):
+    raise AssertionError("import or construction tried to start a thread")
+
+threading.Thread.start = forbidden
+from jetson_cv.runtime.csi import CsiCameraFrameSource
+from jetson_cv.runtime.live_session import LiveSession
+assert not CsiCameraFrameSource().is_open
+assert not set(("cv2", "torch", "tensorrt", "gi", "pycuda")) & set(sys.modules)
+"""
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          text=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr

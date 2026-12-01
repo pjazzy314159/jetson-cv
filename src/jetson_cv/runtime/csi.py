@@ -202,16 +202,19 @@ class CsiCameraFrameSource(FrameSource):
         self._ensure_open()
         if self._capture is not None:
             return
-        if self._capture_factory is None:
-            try:
+        try:
+            if self._capture_factory is None:
                 import cv2
-            except ImportError as exc:
-                raise FrameSourceError(
-                    "OpenCV is required to open the CSI camera: %s" % (exc,)
-                )
-            capture = cv2.VideoCapture(self._pipeline, cv2.CAP_GSTREAMER)
-        else:
-            capture = self._capture_factory(self._pipeline)
+                capture = cv2.VideoCapture(self._pipeline, cv2.CAP_GSTREAMER)
+            else:
+                capture = self._capture_factory(self._pipeline)
+        except FrameSourceError:
+            raise
+        except Exception as exc:
+            raise FrameSourceError(
+                "could not create CSI capture (sensor %d): %s"
+                % (self._sensor_id, exc)
+            ) from exc
         if capture is None:
             raise FrameSourceError(
                 "CSI capture factory returned None for sensor %d"
@@ -220,10 +223,12 @@ class CsiCameraFrameSource(FrameSource):
         is_opened = getattr(capture, "isOpened", None)
         try:
             opened = True if is_opened is None else bool(is_opened())
-        except Exception as exc:
+        except BaseException as exc:
             release_on_error = getattr(capture, "release", None)
             if release_on_error is not None:
                 release_on_error()
+            if not isinstance(exc, Exception):
+                raise
             raise FrameSourceError(
                 "could not query CSI camera state (sensor %d): %s"
                 % (self._sensor_id, exc)
