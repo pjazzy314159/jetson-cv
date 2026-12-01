@@ -1,21 +1,14 @@
 # Runtime foundation contracts — frame source, ROI schema, observation cadence
 
-Status: **Phase 4.1 foundation, Phase 4.2 B2 per-slot controller, Phase 4.3
-SmallCNN adapter, Phase 4.3.1 hardened conformance harness, Phase 4.4C
-bounded Nano conformance (PASS, single execution), Phase 4.5A CSI frame
-source with bounded Nano capture smoke test (PASS, single execution), and
-Phase 4.6B camera-independent ROI-to-crop geometry implemented and
-tested**.
+Status: Runtime components and detailed contracts are documented below.
+The current Phase 5.0 checkout passed Jetson readiness checks and a bounded
+10-frame CSI capture (10/10 valid, one open/close, confirmed shutdown).
+Earlier bounded Nano conformance and continuous acquisition evidence is
+preserved in `reports/device_audit/device_validation_history.md`.
+Host-side LiveSession composition remains validated with fake sources and
+synthetic frames only. Real-scene ROI and on-device LiveSession processing are
+not validated; Gate D is intentionally omitted from this prototype.
 Python 3.6 grammar and import-boundary checks pass for the runtime package.
-Nano offline conformance **PASSED its bounded check 2026-11-25** (exact
-revision 78e3dfb provisioned to an isolated device directory; 18 dataset +
-10 audit-control comparisons, all matched; evidence in
-`reports/device_audit/`). A bounded 30-frame live CSI capture smoke test
-**PASSED 2026-11-25** (exact revision 0686f9d provisioned to an isolated
-device directory; camera opened, 30/30 valid frames, dimensions, indices,
-timestamps, clean shutdown verified; evidence in `reports/device_audit/`).
-Broader on-device validation (continuous streaming, real ROI configuration,
-B2 live inference, FPS, power, deployment readiness) remains future work.
 
 This document describes contracts only. It does **not** describe a working live
 system:
@@ -330,7 +323,7 @@ Nano evidence (2026-11-26, revision `95839a0`): 301 frames / 0 overwrites with
 a fast consumer, and 302 frames / 167 consumed / 135 overwritten with a 60 ms
 consumer delay; accounting held (`consumed + overwritten = acquired`), buffer
 max depth stayed 1, no read failures, clean shutdown.
-See `reports/device_audit/phase47a_live_buffer.md`.
+See `reports/device_audit/device_validation_history.md#phase47a-live-buffer`.
 
 ## 4d. Host image-sequence replay (Phase 4.7B)
 
@@ -368,7 +361,7 @@ ordered manifest -> ImageSequenceFrameSource -> ROI validation
 `--preview-dir` is given.
 
 Evidence (host, synthetic 320×240 fixtures, 9 frames, 2 slots):
-`reports/consolidation/phase47b_image_replay.md`. **No real full-scene parking
+`reports/consolidation/runtime_host_validation.md#phase47b-image-replay`. **No real full-scene parking
 sequence exists on the host**, so this validates the pipeline shape, not
 real-scene recognition; device verification was intentionally not run.
 
@@ -500,7 +493,7 @@ stage `b2_observe` — do not).
 A PARTIAL report is still written so earlier successful observations, states and
 events are preserved.
 
-Evidence: `reports/consolidation/phase47c_slot_events.md` and
+Evidence: `reports/consolidation/runtime_host_validation.md#phase47c-slot-events` and
 `phase47d_replay_provenance.md` (historical formats; `path`/`image` fields) plus
 `phase47e_invariants.md` (current format and invariants).
 

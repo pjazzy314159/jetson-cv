@@ -27,7 +27,7 @@ canonical XML uses the neutral hostname `windows-host`.
 
 - Phase 5.0: five CSI startup cleanup regressions, including session teardown reporting.
 - Phase 4.9: 10 fake-capture LiveSession cases and 7 mocked CSI preflight cases.
-  See the [CSI device acceptance protocol](../../docs/operations/csi_device_acceptance.md).
+  See the [CSI device acceptance protocol](../../docs/operations/jetson_prototype_acceptance.md).
 - Detection metrics (IoU, greedy matching, AP all-point, AP50:95): hand-tested golden values.
 - Occupancy metrics (confusion, P/R/F1, Macro-F1): golden-tested; replay `summarize` cross-checked.
 - Tracking: gated — no GT in repo; harness refuses (ValueError path covered for detection/occupancy analogues).
@@ -44,8 +44,8 @@ canonical XML uses the neutral hostname `windows-host`.
 - Conformance execution boundaries (Phase 4.3.3, NOT RUN): full per-observation exception boundary, sequence abort with exact tail accounting, setup failures as NOT_RUN JSON. Host-side synthetic regression tests only; no Nano execution.
 - Final error-report closure (Phase 4.3.4, NOT RUN): non-fatal environment metadata, structured crop-read/controller-construction failures, JSON CLI argument errors. Host-side synthetic regression tests only; no Nano execution.
 - Protocol amendment (Phase 4.4B, NOT RUN): explicit pre-execution fix replacing the unselectable "2 nested segments under the first key" rule with first-2-sorted-keys/one-wrapped-sequence-each (`sequence_index` replaces `segment_index`), after read-only device forensics (960 keys / 18,982 obs). Host-side synthetic regression tests only; no Nano execution under either rule.
-- Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
-- CSI frame source + bounded capture (Phase 4.5A, PASS 2026-11-25): `CsiCameraFrameSource` with explicit open/close, strict config, bounded appsink, lazy OpenCV; 31 host fake-capture tests; exact revision 0686f9d provisioned to an isolated Nano directory and a bounded 30-frame capture smoke test passed (IMX219, valid frames, exact indices, clean close). Evidence: `reports/device_audit/phase45a_csi_smoke.md` + `phase45a_csi_smoke.json`. Capture smoke only.
+- Bounded Nano conformance (Phase 4.4C, PASS 2026-11-25): exact revision 78e3dfb provisioned via Git bundle to an isolated Nano directory; model/reference SHAs, frozen config, manifest, 18/18 crops verified; harness run once (`--limit 9`): 18 dataset + 10 audit-control comparisons, all matched, exit 0, empty stderr. Evidence: `reports/device_audit/device_validation_history.md#phase44c-preflight` + `phase44c_conformance.json`. Bounded parity only; no accuracy/FPS/power claim.
+- CSI frame source + bounded capture (Phase 4.5A, PASS 2026-11-25): `CsiCameraFrameSource` with explicit open/close, strict config, bounded appsink, lazy OpenCV; 31 host fake-capture tests; exact revision 0686f9d provisioned to an isolated Nano directory and a bounded 30-frame capture smoke test passed (IMX219, valid frames, exact indices, clean close). Evidence: `reports/device_audit/device_validation_history.md#phase45a-csi-smoke` + `phase45a_csi_smoke.json`. Capture smoke only.
 
 ## Skipped / blocked (honest, not silent)
 

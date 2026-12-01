@@ -5,10 +5,14 @@
 - Preserve the primary CSI startup exception when partial-capture release
   also fails. Report the cleanup failure separately through LiveSession
   without attempting release twice.
-- Record historical device evidence alongside the current configured
-  pipeline and prepare the local preflight and camera approval package.
-  The Windows execution context had no direct Jetson access. Camera
-  identity is unconfirmed, and the smoke and on-device session gates remain pending.
+- Confirmed the Jetson Nano A02 / Sony IMX219 device profile and software
+  readiness on the device; static runtime imports and CSI pipeline construction
+  passed without opening the camera.
+- Bounded CSI Gate C passed on this Phase 5.0 checkout: one open, 10/10 valid
+  1280x720 BGR frames, one close/release, monotonic timestamps, and confirmed
+  shutdown. No frames were recorded or retained.
+- Gate D (on-device LiveSession with deployment ROI and classifier) is
+  intentionally NOT RUN and is outside the prototype acceptance scope.
 
 ## 2026-12-01 — Phase 4.9 CSI adapter readiness
 
@@ -129,7 +133,7 @@
 - test: +23 host cases (`tests/unit/test_classifier_binding.py`) covering
   test-double binding, fabricated thresholds, impostor objects, SHA/device
   mismatch, missing verified SHA, CUDA fixtures and CLI descriptor derivation.
-- evidence: `reports/consolidation/phase47g_classifier_binding.md`. Device
+- evidence: `reports/consolidation/runtime_host_validation.md#phase47g-classifier-binding`. Device
   verification NOT RUN — intentionally host-only.
 
 ## 2026-11-27 — Phase 4.7F portable error boundaries and provenance completeness
@@ -152,7 +156,7 @@
 - fix: event validation now requires the ordinal encoded in `image_id` to equal
   the event's `frame_index` (schema version and event-id algorithm unchanged).
 - test: +52 host cases (`tests/unit/test_portable_errors.py`).
-- evidence: `reports/consolidation/phase47f_portable_errors.md`. Device
+- evidence: `reports/consolidation/runtime_host_validation.md#phase47f-portable-errors`. Device
   verification NOT RUN — intentionally host-only.
 
 ## 2026-11-27 — Phase 4.7E replay accounting and event identity invariants
@@ -280,7 +284,7 @@
   (`sha256 c1276c79…b87f`), and a run with the real `cls_full.pt`
   (`actual_smallcnn`, SHA verified) produces the same invocation pattern on
   synthetic 320×240 fixtures. Report:
-  `reports/consolidation/phase47b_image_replay.md`.
+  `reports/consolidation/runtime_host_validation.md#phase47b-image-replay`.
 - Device verification NOT RUN — intentionally host-only. No CSI, no Jetson,
   no threshold/cadence/model tuning, no accuracy claim (no ground-truth
   labels; no real full-scene sequence available host-side).
@@ -386,7 +390,7 @@
   IMX219 bound, `nvarguscamerasrc` 1.0.0, OpenCV/GStreamer YES,
   `/dev/video0`, nvargus-daemon active; single 30-frame smoke run PASS
   (valid frames, exact indices, monotonic stamps, clean close, exit 0).
-  Evidence: `reports/device_audit/phase45a_csi_smoke.md` +
+  Evidence: `reports/device_audit/device_validation_history.md#phase45a-csi-smoke` +
   `phase45a_csi_smoke.json`.
 - docs: architecture/contracts/roadmap updated. Capture smoke only; no FPS,
   latency, power, ROI, B2 live inference, or deployment claim.
@@ -406,7 +410,7 @@
   the expected 18 observations; 18/18 crops exist and decode.
 - run: amended harness executed exactly once (`--limit 9`): status PASS,
   match true, 18 dataset + 10 audit-control comparisons, 0 failed, exit 0,
-  empty stderr. Evidence: `reports/device_audit/phase44c_preflight.md` +
+  empty stderr. Evidence: `reports/device_audit/device_validation_history.md#phase44c-preflight` +
   `phase44c_conformance.json`.
 - docs: current-status claims updated (harness docstring, PROJECT, quality
   README, contracts, architecture, roadmap). Bounded parity only; no

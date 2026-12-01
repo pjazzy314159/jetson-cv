@@ -11,7 +11,7 @@ it is not duplicated here. Historical thesis plans are superseded (see
   macro-F1 0.98621236 vs B0 0.98615275, descriptive only, no equivalence
   claim); full Nano rerun with per-observation dump + v3 metrics.
 - Prior-art survey v1; B3 prior-art decision record (specified, REVISE, not
-  implemented — see `docs/research/b3_proposal.md`).
+  implemented — see `docs/research/research_context.md#b3-proposal`).
 - Offline replay (B0/B1/B2/P1), metrics, statistics, reaggregation CLI; Flask
   workbench with honest evidence states + export.
 - Runtime foundation: frame-source contract + adapters, ROI schema v1,
@@ -40,7 +40,7 @@ it is not duplicated here. Historical thesis plans are superseded (see
 ## Next meaningful steps
 
 1. Confirm the camera and software prerequisites, then seek approval for a
-   bounded camera smoke test. The [Phase 5.0 readiness record](docs/operations/phase50_camera_smoke_test_readiness.md)
+   bounded camera smoke test. The [Phase 5.0 readiness record](docs/operations/jetson_prototype_acceptance.md)
    records the outstanding local Jetson preflight and camera identity checks.
 2. Validate real ROI geometry from an approved reference image and seek
    separate approval for a bounded on-device `LiveSession` baseline.

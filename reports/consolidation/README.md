@@ -18,3 +18,9 @@ One-time migration/edit helpers were removed after use.
 - `forensic1.py`, `forensic2.py` — read-only forensic sweeps over the credit
   package (schema/count/hash evidence for the reconstruction report).
 - `preflight.md`, `source_inventory.csv` — Phase 0 recovery baseline.
+
+- Consolidated host runtime evidence: `runtime_host_validation.md` (Phases
+  4.7B–4.8A); bounded device history is in
+  `../device_audit/device_validation_history.md`. Original phase-specific
+  Markdown records are combined into these documents to reduce navigation
+  overhead while retaining their report sections and evidence details.

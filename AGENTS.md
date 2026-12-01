@@ -10,6 +10,11 @@
 
 ## Layout
 
+- Canonical documentation entry point: `docs/README.md`. The current
+  device gate status and prototype limitations are in
+  `docs/operations/jetson_prototype_acceptance.md`; research and evaluation
+  material is consolidated under `docs/research/`.
+
 - `src/jetson_cv/` — evaluation toolkit (metrics, replay, schemas). Pure Python.
 - `dashboard/` — Flask UI reading `experiments/results/` + `experiments/manifests/`.
 - `experiments/results/` — COPIED small result JSONs with provenance in

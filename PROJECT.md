@@ -28,12 +28,12 @@ cadence, B2 controller, SmallCNN adapter, CSI camera adapter, continuous
 acquisition worker + capacity-1 latest-frame mailbox). Nano
 conformance for the adapter PASSED its bounded single-sample
 check (Phase 4.4C, 2026-11-25: 18 dataset + 10 audit-control comparisons, all
-matched; see `reports/device_audit/phase44c_preflight.md`). Bounded Nano CSI
+matched; see `reports/device_audit/device_validation_history.md#phase44c-preflight`). Bounded Nano CSI
 capture smoke test PASSED (Phase 4.5A, 2026-11-25: 30/30 valid frames;
-see `reports/device_audit/phase45a_csi_smoke.md`). Continuous acquisition with
+see `reports/device_audit/device_validation_history.md#phase45a-csi-smoke`). Continuous acquisition with
 bounded handoff PASSED on the Nano (Phase 4.7A, 2026-11-26: 301 frames with 0
 overwrites, then 302 frames with 135 overwrites under a slow consumer;
-see `reports/device_audit/phase47a_live_buffer.md`). Camera-independent
+see `reports/device_audit/device_validation_history.md#phase47a-live-buffer`). Camera-independent
 ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
 from the CNR-EXT patch inventory and host-tested only.
 Camera-specific ROI coordinates and the deployment viewpoint remain pending.
@@ -53,10 +53,10 @@ actual classifier object (exact adapter type, verified weight SHA, matching
 device). Phase 4.9 verifies the CSI adapter through this chain with mocked
 capture. It also prepares the read-only preflight and approval gates. Device
 verification **NOT RUN — intentionally host-only**.
-See the [CSI device acceptance protocol](docs/operations/csi_device_acceptance.md).
+See the [CSI device acceptance protocol](docs/operations/jetson_prototype_acceptance.md).
 Phase 5.0 verified startup cleanup on the host. The Jetson is unavailable
 in the current execution context, and camera identity remains unconfirmed.
-See the [Phase 5.0 readiness record](docs/operations/phase50_camera_smoke_test_readiness.md).
+See the [Phase 5.0 readiness record](docs/operations/jetson_prototype_acceptance.md).
 The device B2 live baseline and B3 controller prototype remain future work.
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
 Tailscale verified working 2026-11-25.
@@ -86,7 +86,7 @@ The verified B2 policy is the live baseline; no B3 runtime exists yet.
   on the Nano (supported descriptively by the v3 rerun; no equivalence claim).
 - H2: A risk- and staleness-aware scheduler (B3) can beat B2's
   accuracy/invocation trade-off under a global compute budget (open; specified
-  in `docs/research/b3_proposal.md`, not implemented, not validated).
+  in `docs/research/research_context.md#b3-proposal`, not implemented, not validated).
 
 ## Candidate differentiator
 
@@ -94,7 +94,7 @@ Reproducible edge-systems implementation and empirical evaluation on the Nano
 (per-space scheduling, provenance-bound replay, paired uncertainty), not a new
 general trigger algorithm: periodic + change-event gating with verification
 and stabilization is prior art (Kim et al., Sensors 2025, verified from the
-primary source). See `docs/research/novelty_assessment.md`.
+primary source). See `docs/research/research_context.md#novelty-assessment`.
 
 ## Explicit non-goals
 

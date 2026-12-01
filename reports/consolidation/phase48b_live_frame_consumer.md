@@ -1,4 +1,9 @@
-# Phase 4.8B — Live Frame Consumer Integration
+# Phase 4.8B — Live frame consumer integration (host-only evidence)
+
+<a id="phase48b-live-frame-consumer"></a>
+## Phase 4.8B — Live Frame Consumer Integration
+
+_Source: `reports/consolidation/phase48b_live_frame_consumer.md`; original evidence section retained._
 
 - **Branch**: `research/phase48b-live-frame-consumer` (not merged into `main`)
 - **Starting SHA**: `5eec895473bfc161b7575aaad6daef6a4673cfc8` (Phase 4.8A, accepted)

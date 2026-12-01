@@ -1,39 +1,30 @@
 # Documentation index
 
-Start with `README.md` (project scope and verified results), `PROJECT.md`
-(charter and current status), and `ROADMAP.md` (milestones, blockers, next
-steps). Contributor, environment, test, and Git rules live in `AGENTS.md`.
+Start with:
+- [README](../README.md) — project scope, headline results, quick start.
+- [Project charter](../PROJECT.md) — goals, evidence, current prototype status.
+- [Roadmap](../ROADMAP.md) — remaining thesis and repository work.
+- [Agent and contributor rules](../AGENTS.md) — environments, tests, safety and Git workflow.
 
-## Research (`docs/research/`)
+## Research and evaluation
 
-- `runtime_architecture.md` — live-system target and per-component status.
-- `runtime_contracts.md` — frame source, ROI, cadence, B2, SmallCNN, and
-  live-acquisition contracts.
-- `benchmark_protocols.md` — task separation, comparison rules, LODO
-  protocol, occupancy replay rules, and the 10-step latency methodology.
-- `experimental_protocol_v2.md`, `data_reconstruction_report.md`,
-  `ablation_plan.md`, `literature_review.md`, `novelty_assessment.md`,
-  `dataset_licenses.md`, `baseline_comparison.csv` — protocol, reconstruction
-  and ablation evidence, literature and novelty analysis, per-dataset
-  licensing and access limits, and the verified baseline table.
-- `b3_proposal.md`, `live_b2_preflight.md`,
-  `jetson_benchmark_report.md` — B3 proposal (REVISE), live-B2 preflight
-  audit, and Jetson benchmark notes.
+- [Research context](research/research_context.md) — literature review, novelty assessment, B3 proposal and ablation plan.
+- [Data and evaluation](research/data_and_evaluation.md) — source reconstruction, dataset terms, frozen experiment protocol, metrics and benchmark results.
+- [Runtime architecture](research/runtime_architecture.md) — system pipeline, component status and scope boundaries.
+- [Runtime contracts](research/runtime_contracts.md) — detailed source, ROI, cadence, classifier, event and session contracts.
+- [Baseline comparison](research/baseline_comparison.csv) — evidence-state-labelled literature and project comparison.
+- [Jetson prototype acceptance](operations/jetson_prototype_acceptance.md) — current Gate A/B/static/C status, Gate D omission, verified device environment and limitations.
 
-## Operations (`docs/operations/`)
+## Evidence and reproducibility
 
-- `jetson_environment.md` — verified Jetson Nano A02 execution environment,
-  Windows host environment, auxiliary YOLO-track limits, and what is
-  verified versus historical. Raw device capture in
-  `docs/jetson-yolo-base.txt` (auxiliary environment only).
+- [Runtime host validation](../reports/consolidation/runtime_host_validation.md) — consolidated Phase 4.7B–4.8A synthetic/host evidence.
+- [Phase 4.8B LiveFrameConsumer evidence](../reports/consolidation/phase48b_live_frame_consumer.md) — host-only mailbox-to-processor loop.
+- [Jetson device validation history](../reports/device_audit/device_validation_history.md) — earlier bounded on-device checks by revision.
+- [Device raw evidence](../reports/device_audit/raw/README.md) — source and hash provenance for device scripts.
+- [Host quality report](../reports/quality/README.md) — canonical test run and JUnit results.
+- [ROI annotator](../tools/roi_annotator/README.md) — local image-based ROI annotation utility; no camera access.
 
-## Evidence (`reports/`)
+## History
 
-- `reports/consolidation/` — phase reports (naming: `phase<NN><letter>_<topic>.md`).
-- `reports/device_audit/` — bounded on-device runs plus `raw/` reference
-  scripts and captures (hash-pinned; do not edit casually).
-- `reports/quality/` — host-only quality report and canonical JUnit artifact.
-
-## History (`docs/history/`)
-
-Superseded proposals, preserved verbatim. Not current scope.
+- [Superseded thesis proposal](history/superseded_thesis_proposal_2026-11-23.md) — retained as historical context, not the current research scope.
+- [Consolidation preflight](../reports/consolidation/preflight.md) — original source-recovery baseline; not a current plan.

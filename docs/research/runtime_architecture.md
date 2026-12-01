@@ -1,24 +1,20 @@
 # Runtime architecture target (Jetson Nano A02)
 
-Live system target. Status per component below. Offline parking-occupancy
-replay is evaluated. The CSI camera capture adapter is implemented and
-bounded 30-frame Nano smoke-tested (Phase 4.5A). Continuous CSI acquisition
-with a bounded (capacity-1) latest-frame handoff is implemented and verified
-on the Nano (Phase 4.7A: 301 frames / 0 overwrites with a fast consumer, 302
-frames / 135 overwritten with a 60 ms consumer delay). Camera-independent
-ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`). A
-host-testable live-frame consumer loop exists (`LiveFrameConsumer` →
-`FrameProcessor`, Phase 4.8B, synthetic frames only, no camera, no Jetson
-run), composed into a full host-testable session (`LiveSession`, Phase 4.8C:
-worker/mailbox/consumer/processor wiring with coordinated lifecycle, still
-host-only), but neither is wired to the continuous live CSI acquisition
-path. Real
-ROI annotation/configuration is not implemented, and the crop geometry is
-not integrated into continuous live CSI acquisition or B2 inference. The
-crop→cadence→B2→classifier chain **is** implemented and host-verified for
-ordered still-image sequences (Phase 4.7B). B2 live inference is not
-implemented. End-to-end parking monitoring is not verified. Do not confuse
-replay metrics with live performance.
+Live system target. The offline parking-occupancy replay is evaluated.
+The CSI adapter and bounded acquisition handoff have historical Nano evidence
+(Phases 4.5A and 4.7A). The current Phase 5.0 checkout separately passed
+readiness checks and a bounded CSI capture (10/10 valid frames, one open and
+close, confirmed shutdown); see
+`docs/operations/jetson_prototype_acceptance.md`. This capture validates CSI
+acquisition only, not sustained FPS or parking occupancy.
+
+The `LiveFrameConsumer` and `LiveSession` processing composition is
+host-tested with synthetic frames and fake sources. It has not been run as an
+on-device CSI LiveSession. Camera-specific ROI geometry is not available, B2
+live inference is not validated on a real scene, and end-to-end parking
+monitoring remains unverified. Gate D is intentionally omitted from the
+prototype acceptance scope. Do not confuse replay metrics with live
+performance.
 
 | # | Stage | Status | Notes |
 |---|---|---|---|
@@ -171,7 +167,7 @@ Phase 4.4C (bounded execution, PASS 2026-11-25) provisioned exact revision
 (model/reference SHAs, frozen `thr` 12.0 / `audit` 8, manifest, 18/18 crops),
 and ran the amended harness once (`--limit 9`): 18 dataset + 10
 audit-control comparisons, all matched, exit 0, empty stderr. Evidence:
-`reports/device_audit/phase44c_preflight.md` +
+`reports/device_audit/device_validation_history.md#phase44c-preflight` +
 `reports/device_audit/phase44c_conformance.json`. Bounded parity only; no
 accuracy, FPS, power, or deployment claim.
 
@@ -185,7 +181,7 @@ threading additions). Exact revision 0686f9d was provisioned to the isolated
 Nano directory `<device-home>/jetson-cv-csi-0686f9d` and a bounded capture
 smoke test ran once (IMX219 sensor, 30/30 valid BGR 720x1280 frames, exact
 indices 0-29, monotonic timestamps, clean close, exit 0). Evidence:
-`reports/device_audit/phase45a_csi_smoke.md` +
+`reports/device_audit/device_validation_history.md#phase45a-csi-smoke` +
 `reports/device_audit/phase45a_csi_smoke.json`. Capture smoke test only; no
 FPS, latency, power, ROI, B2 live inference, or deployment claim.
 
