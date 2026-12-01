@@ -1017,6 +1017,31 @@ def test_csi_session_cleans_up_partial_open(monkeypatch, open_result, error):
     assert capture.release_calls == 1
 
 
+def test_csi_session_reports_start_and_release_errors_separately(monkeypatch):
+    primary = RuntimeError("state probe failed")
+    cleanup = RuntimeError("release failed")
+    capture = FakeOpenCVCsiCapture(open_result=primary)
+
+    def release():
+        capture.release_calls += 1
+        raise cleanup
+
+    monkeypatch.setattr(capture, "release", release)
+    source, _, _ = _fake_csi_source(monkeypatch, capture)
+    session = _make_session(source)
+    with pytest.raises(FrameSourceError, match="state probe failed") as result:
+        session.run()
+    assert result.value.__cause__ is primary
+    assert result.value.cleanup_error is cleanup
+    report = session.summary()
+    assert (report["status"], report["stage"]) == ("failed", "start")
+    assert "state probe failed" in report["last_error"]
+    assert "release failed" in report["source_close_error"]
+    assert report["shutdown_ok"] is False
+    source.close()
+    assert source.is_closed and capture.release_calls == 1
+
+
 def test_csi_session_wraps_capture_construction_failure(monkeypatch):
     source, _, expected = _fake_csi_source(monkeypatch, None)
     calls = []
