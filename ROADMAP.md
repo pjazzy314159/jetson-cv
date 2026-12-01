@@ -25,6 +25,8 @@ it is not duplicated here. Historical thesis plans are superseded (see
   core, classifier binding to the runtime object, portable provenance/event
   identity, and a host-tested mailbox-to-processor consumer loop on synthetic
   frames (no camera, no Jetson run).
+- Phase 4.9 host integration of the CSI adapter with `LiveSession` using
+  mocked OpenCV capture, plus a read-only preflight and future approval gates.
 
 ## Current blockers
 
@@ -32,16 +34,15 @@ it is not duplicated here. Historical thesis plans are superseded (see
 - PKLot full recompute (images absent); MetaPKLot primary-source spot-check
   before any benchmark claim.
 - No power/energy instrumentation (invocation reduction is not an energy claim).
-- No calibrated deployment camera and no real ROI polygons; live CSI→consumer
-  wiring not implemented; end-to-end parking monitoring not verified.
+- Deployment module, supported mode, viewpoint, and real ROI geometry require
+  confirmation. End-to-end parking monitoring remains unverified.
 
 ## Next meaningful steps
 
-1. Real ROI configuration for the deployment viewpoint + visual overlay review.
-2. Wire the live CSI acquisition path to the host-tested session
-   (`LiveSession` composes worker/mailbox/consumer/processor with coordinated
-   lifecycle; host-only); bounded on-device live-baseline run (no
-   FPS/power/deployment claims until measured).
+1. Confirm the camera and software prerequisites, then seek approval for a
+   bounded camera smoke test under the [CSI acceptance protocol](docs/operations/csi_device_acceptance.md).
+2. Validate real ROI geometry from an approved reference image and seek
+   separate approval for a bounded on-device `LiveSession` baseline.
 3. Performance/resource telemetry from real runs (measured, not estimated).
 4. B3 controller prototype only after the B3 decision record + frozen protocol;
    then a controlled B3 vs B0/B1/B2/P1 comparison on held-out data.

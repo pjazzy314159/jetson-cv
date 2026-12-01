@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-01 — Phase 4.9 CSI adapter readiness
+
+- Checked the CSI adapter through the existing LiveSession chain with mocked
+  OpenCV capture and synthetic frames. Tests verify pipeline and backend
+  arguments, lifecycle, frame metadata, producer failures, events, and teardown.
+- Normalize capture-construction exceptions and release a partial handle
+  when the open-state probe is interrupted.
+- Added the read-only CSI software preflight and documented the configured
+  pipeline, camera and ROI evidence requirements, and future approval gates.
+  Device verification **NOT RUN — intentionally host-only**.
+
 ## 2026-12-01 — Phase 4.8C live session composition (host-only)
 
 - feat: `runtime/live_session.py` (`LiveSession`) composes the existing

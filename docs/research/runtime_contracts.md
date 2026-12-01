@@ -46,7 +46,7 @@ system:
 |---|---|---|
 | `src/jetson_cv/runtime/frame_source.py` | `Frame`, `FrameSource`, validation, EOF/error classes | Implemented |
 | `src/jetson_cv/runtime/adapters.py` | `InMemoryFrameSource`, `VideoFileFrameSource` | Implemented (camera-free; CSI lives in `csi.py`) |
-| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Implemented (32 host fake-capture tests; bounded 30-frame Nano capture PASS in Phase 4.5A at implementation commit `0686f9d`; Phase 4.5A.1 exception-path changes host-tested only, not rerun on Nano) |
+| `src/jetson_cv/runtime/csi.py` | `CsiCameraFrameSource` (Jetson CSI via `nvarguscamerasrc`, bounded appsink, lazy OpenCV) | Host-tested through `LiveSession` in Phase 4.9. Historical 30-frame Nano capture passed in Phase 4.5A at `0686f9d`. |
 | `src/jetson_cv/runtime/roi.py` | Versioned ROI schema v1 + validator | Implemented (schema only; no polygons supplied) |
 | `src/jetson_cv/runtime/cropping.py` | ROI polygon → axis-aligned bbox → max-side-150 BGR crop | Implemented (geometry only; no real ROI config, no camera) |
 | `src/jetson_cv/runtime/mailbox.py` | `LatestFrameMailbox`: capacity-1 thread-safe frame handoff with overwrite counts | Implemented (13 host tests) |
@@ -617,6 +617,25 @@ fails, the worker's public `cleanup_error` can confirm the close outcome
 after a successful join. Tests use fake sources and synthetic frames. Live CSI
 wiring, real ROI polygons, on-device execution, FPS, power, and energy remain
 unverified.
+
+## 4h. CSI adapter integration (Phase 4.9, host-only)
+
+The adapter imports OpenCV on explicit open and passes the configured pipeline
+and `CAP_GSTREAMER` to `VideoCapture`. It owns the capture and releases it
+on partial open failure or close. Ordinary capture-construction exceptions
+are reported as `FrameSourceError` with their original cause. An interrupt
+while probing a partial capture releases the handle before propagating.
+
+CSI reads deliver the decoded BGR `uint8` image as received, with a successful
+read index, a source-assigned monotonic read timestamp, and no source timestamp.
+Invalid images fail before mailbox publication. Read failure raises
+`FrameReadError`, closes the source, and is reported as producer failure
+during acquisition. A repeated close is safe.
+
+Host tests replace OpenCV capture creation and run the existing
+`LiveSession` composition with synthetic frames. The configured pipeline and
+later acceptance gates are in the [CSI device acceptance protocol](../operations/csi_device_acceptance.md).
+Device verification **NOT RUN — intentionally host-only**.
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

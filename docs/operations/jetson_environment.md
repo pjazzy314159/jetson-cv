@@ -23,6 +23,11 @@ is required to reproduce the host-side analysis.
 - Sources: device audit preflight plus Phase 4.4C/4.5A/4.7A evidence in
   `reports/device_audit/`.
 
+The camera and software observations above are historical. The current module
+and supported mode still require confirmation. Phase 4.9 device verification
+**NOT RUN — intentionally host-only**. The preflight tool and separate approval
+gates are documented in the [CSI device acceptance protocol](csi_device_acceptance.md).
+
 ## Host versus device Python (do not mix them)
 
 - Windows host: `.venv/` with Python 3.11; install with

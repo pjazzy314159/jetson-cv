@@ -36,9 +36,8 @@ overwrites, then 302 frames with 135 overwrites under a slow consumer;
 see `reports/device_audit/phase47a_live_buffer.md`). Camera-independent
 ROI-to-bbox crop geometry exists (Phase 4.6B, `cropping.py`), reconstructed
 from the CNR-EXT patch inventory and host-tested only.
-Pending: camera-specific ROI coordinates/annotation (no real polygons exist;
-the camera is not mounted for deployment), and wiring the live CSI
-acquisition path to the host-tested consumer. The crop → cadence → B2 →
+Camera-specific ROI coordinates and the deployment viewpoint remain pending.
+The crop → cadence → B2 →
 classifier → per-slot state → structured events chain is implemented and
 host-verified on ordered still images (Phases 4.7B–4.8A, with shared core and
 classifier binding), plus a host-tested mailbox-to-processor consumer loop on
@@ -51,10 +50,11 @@ supplied workers to use the exact session source and mailbox. It reports
 `shutdown_ok` independently of processing status. The runtime has portable report
 references, deterministic run/event identity, and reproducibility bound to the
 actual classifier object (exact adapter type, verified weight SHA, matching
-device), but the chain is not yet wired to the CSI acquisition path. This does
-not constitute integrated live parking monitoring.
-Planned: live runtime pipeline (see `docs/research/runtime_architecture.md`),
-B2 live baseline, B3 controller prototype (specified, not implemented).
+device). Phase 4.9 verifies the CSI adapter through this chain with mocked
+capture. It also prepares the read-only preflight and approval gates. Device
+verification **NOT RUN — intentionally host-only**.
+See the [CSI device acceptance protocol](docs/operations/csi_device_acceptance.md).
+The device B2 live baseline and B3 controller prototype remain future work.
 Blocked: PLds LODO, PKLot full recompute, power measurement. Nano SSH over
 Tailscale verified working 2026-11-25.
 
@@ -108,9 +108,9 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full supplemental host-only gate green: 987 passed, 1 deselected
+- Full supplemental host-only gate green: 1004 passed, 1 deselected
   (`test_reference_architecture_structure_real_torch`, Windows Application
-  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.8C),
+  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.9),
   consistency audit clean.
 
 ## Current limitations
@@ -124,9 +124,9 @@ primary source). See `docs/research/novelty_assessment.md`.
   image-sequence verification on synthetic fixtures (Phases 4.7B–4.8A; no real
   full-scene sequence, no ground truth); mailbox-to-processor consumer loop:
   host-tested on synthetic frames (Phase 4.8B; no camera, no Jetson run).
-  Camera-specific ROI annotation and live CSI→consumer wiring: not
-  implemented. End-to-end parking monitoring: not
-  verified.
+  The CSI adapter and LiveSession composition are host-tested with mocked
+  capture. Camera-specific ROI annotation and end-to-end parking monitoring
+  remain unverified.
 - One Nano unit, MAXN mode only; no thermal/power envelope characterization.
 - Kim et al. 2025: PRIMARY_SOURCE_VERIFIED (full text read via PMC11991425).
 - MetaPKLot numerical baselines: SECONDARY_EXTRACTION_RECORDED; primary spot-check still required before external publication or benchmark claims.

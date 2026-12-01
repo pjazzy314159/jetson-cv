@@ -252,6 +252,16 @@ overwrites. Host-tested only (fake sources, synthetic frames); no CSI
 execution, no real ROI polygons, no Jetson run.
 Device verification remains NOT RUN — intentionally host-only.
 
+## Phase 4.9 CSI adapter host integration
+
+The existing CSI source composes directly with `LiveSession`. The host test
+substitutes a scripted `cv2.VideoCapture` and verifies the GStreamer backend
+argument, ordered frames, producer failure propagation, sink delivery, and
+bounded shutdown. Downstream cropping and processing use the normal path.
+Camera identity, target mode, software status, and device capture require the
+future gates in the [CSI acceptance protocol](../operations/csi_device_acceptance.md).
+Device verification **NOT RUN — intentionally host-only**.
+
 ## Suggested order (live baseline before B3)
 
 1. Frame acquisition + stable buffering — adapter implemented (Phase 4.5A,
@@ -259,9 +269,8 @@ Device verification remains NOT RUN — intentionally host-only.
    buffering stays in GStreamer by design, no Python queue.
 2. ROI configuration + validation (schema/validator exist; real annotations and
    overlay review pending).
-3. CSI → consumer wiring (first working live baseline; start from the
-   host-tested `LiveFrameConsumer` loop and the offline per-slot
-   controller/audit logic; model and camera wiring pending).
+3. Use the host-tested CSI adapter and `LiveSession` for the separately
+   approved camera and live baseline gates.
 4. Per-slot state + periodic audit + structured event output (controller state
    and audit counters exist offline; event log and telemetry pending).
 5. Performance/resource telemetry.
