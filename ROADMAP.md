@@ -1,62 +1,75 @@
-# ROADMAP.md — research + implementation milestones
+# ROADMAP — prototype closure and thesis delivery
 
-Single canonical plan. Phase-level detail lives in `CHANGELOG.md` and the
-evidence reports under `reports/consolidation/` and `reports/device_audit/`;
-it is not duplicated here. Historical thesis plans are superseded (see
-`docs/history/`).
+Phase-level implementation details are recorded in `CHANGELOG.md`. Supporting
+research, evaluation and validation evidence is indexed in [docs/README.md](docs/README.md).
 
-## Completed milestones (verified)
+## Completed
 
-- Evidence recovery, provenance, corrected Macro-F1, paired bootstrap (B2
-  macro-F1 0.98621236 vs B0 0.98615275, descriptive only, no equivalence
-  claim); full Nano rerun with per-observation dump + v3 metrics.
-- Prior-art survey v1; B3 prior-art decision record (specified, REVISE, not
-  implemented — see `docs/research/research_context.md#b3-proposal`).
-- Offline replay (B0/B1/B2/P1), metrics, statistics, reaggregation CLI; Flask
-  workbench with honest evidence states + export.
-- Runtime foundation: frame-source contract + adapters, ROI schema v1,
-  observation cadence, frozen B2 per-slot controller + SmallCNN adapter,
-  ROI-to-bbox crop geometry, ROI annotation tool (reference image only).
-- Device evidence (all bounded, single executions): Nano weight/decision
-  conformance (Phase 4.4C, 18 + 10 comparisons matched), 30-frame CSI capture
-  smoke test (Phase 4.5A, 30/30 valid frames), continuous acquisition +
-  capacity-1 handoff (Phase 4.7A, 301/0 and 302/135 overwrite runs).
-- Host-verified processing chain through Phase 4.8B: shared `FrameProcessor`
-  core, classifier binding to the runtime object, portable provenance/event
-  identity, and a host-tested mailbox-to-processor consumer loop on synthetic
-  frames (no camera, no Jetson run).
-- Phase 4.9 host integration of the CSI adapter with `LiveSession` using
-  mocked OpenCV capture, plus a read-only preflight and future approval gates.
+- Reproducible offline CNRPark-EXT experiment with B0/B1/B2/P1 policies,
+  corrected Macro-F1, paired cluster bootstrap, per-observation records and
+  provenance.
+- Flask research workbench, run manifests, metrics, export and host-side tests.
+- Runtime foundation: frame-source adapters, ROI schema and crop geometry,
+  cadence sampler, B2 per-slot controller, SmallCNN adapter, state/events,
+  acquisition worker, capacity-one mailbox, FrameProcessor, LiveFrameConsumer
+  and LiveSession composition.
+- Host-side runtime integration through Phase 4.9 using synthetic frames and
+  fake capture/source objects. This verifies software composition and
+  lifecycle, not real-scene parking accuracy or device LiveSession behavior.
+- Historical bounded Jetson checks: Nano classifier conformance (Phase 4.4C),
+  CSI capture (Phase 4.5A), and continuous acquisition/mailbox handoff
+  (Phase 4.7A). See [device validation history](reports/device_audit/device_validation_history.md).
+- Current Phase 5.0 device readiness: Gate A hardware identity, Gate B
+  software readiness, static import/pipeline checks, and Gate C bounded CSI
+  capture all PASS. Gate C returned 10/10 valid frames with one open, one
+  close/release, and confirmed shutdown. See
+  [Jetson prototype acceptance](docs/operations/jetson_prototype_acceptance.md).
 
-## Current blockers
+## Prototype scope and limitations
 
-- PLds dataset access (request from original authors) for any LODO fold.
-- PKLot full recompute (images absent); MetaPKLot primary-source spot-check
-  before any benchmark claim.
-- No power/energy instrumentation (invocation reduction is not an energy claim).
-- Deployment module, supported mode, viewpoint, and real ROI geometry require
-  confirmation. End-to-end parking monitoring remains unverified.
+This is a research prototype, not a production parking-management system.
+The following are intentionally not acceptance gates for this delivery:
 
-## Next meaningful steps
+- Gate D: on-device LiveSession integration with a deployment ROI and
+  classifier — NOT RUN by scope decision, not failed.
+- Camera-specific parking-space polygons and viewpoint calibration.
+- Full-scene occupancy accuracy, vehicle tracking accuracy, or dwell-time
+  accuracy.
+- Sustained live FPS, end-to-end live latency, thermal/power/energy results,
+  multi-camera operation, and production persistence.
 
-1. Confirm the camera and software prerequisites, then seek approval for a
-   bounded camera smoke test. The [Phase 5.0 readiness record](docs/operations/jetson_prototype_acceptance.md)
-   records the outstanding local Jetson preflight and camera identity checks.
-2. Validate real ROI geometry from an approved reference image and seek
-   separate approval for a bounded on-device `LiveSession` baseline.
-3. Performance/resource telemetry from real runs (measured, not estimated).
-4. B3 controller prototype only after the B3 decision record + frozen protocol;
-   then a controlled B3 vs B0/B1/B2/P1 comparison on held-out data.
-5. Demo + reproducibility package.
+The research and component results remain useful, but they must not be
+presented as proof of end-to-end live monitoring. The thesis should make this
+boundary explicit in its methodology and limitations.
 
-## Blocked / future
+## Remaining thesis and repository work
 
-- PKLot full recompute (images absent), power/energy (no instrumentation),
-  multi-camera, LLM/host reasoning.
+1. Prepare a repeatable prototype demonstration using the existing host-tested
+   image-sequence path and clearly labelled synthetic/fixture inputs.
+2. Finalize the results and discussion chapters around the measured
+   CNRPark-EXT experiment, paired uncertainty, classifier-invocation reduction,
+   and component-level Jetson measurements.
+3. Include the Gate C hardware evidence and the Gate D scope limitation in
+   the methodology/limitations section.
+4. Verify documentation links, consistency checks, and host regression tests
+   before the final thesis/repository handoff.
+5. Consider B3 scheduling, additional datasets, real ROI calibration, or
+   on-device LiveSession testing only as separately scoped future work if
+   access and permission become available.
+
+## Research blockers (not prototype-release blockers)
+
+- PLds dataset access remains dependent on the original authors.
+- PKLot full recomputation remains blocked by unavailable images.
+- MetaPKLot numeric baselines still require primary-source spot-checking before
+  direct benchmark claims.
+- Power/energy measurements require suitable instrumentation.
+- B3 remains a specified candidate (decision REVISE), not an implemented or
+  validated result.
 
 ## Working agreements
 
-- Parameters frozen on train/val; held-out test never used for tuning.
-- Every milestone commits evidence + provenance, never just code.
-- Dashboard and docs distinguish VERIFIED / MEASURED / HISTORICAL /
-  SECONDARY_EXTRACTION_RECORDED / NOT_VERIFIED / BLOCKED / FUTURE_WORK.
+- Keep train/validation decisions separate from held-out test data.
+- Every reported result must trace to a committed artifact and provenance.
+- Distinguish VERIFIED, MEASURED, HISTORICAL, SYNTHETIC, NOT VERIFIED,
+  BLOCKED and FUTURE WORK; never turn missing evidence into zero.

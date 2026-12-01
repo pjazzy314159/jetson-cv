@@ -189,7 +189,7 @@
 - test: +69 host cases (`test_runtime_invariants.py`), including every
   accounting scenario, absolute/POSIX/UNC/traversal labels, duplicate
   basenames, forged ids, reordered/gapped sequences and descriptor mismatches.
-- evidence: `reports/consolidation/phase47e_*` — relative and absolute
+- evidence: `reports/consolidation/runtime_host_validation.md#phase47e-invariants` — relative and absolute
   manifests byte-identical across directories, threshold-sensitive run ids,
   real-SmallCNN run, corrupt-frame PARTIAL report with a portable failed-frame
   record. Device verification NOT RUN — intentionally host-only.
@@ -223,7 +223,7 @@
   identity, no timestamps).
 - test: +61 host cases (event schema 36, provenance/accounting/exit codes 25);
   full gate 769 passed.
-- evidence: `reports/consolidation/phase47d_*` — cross-directory byte
+- evidence: `reports/consolidation/runtime_host_validation.md#phase47d-replay-provenance` — cross-directory byte
   identity, threshold-sensitive identity, real-SmallCNN run, corrupted-frame
   PARTIAL run. Device verification NOT RUN — intentionally host-only.
 
@@ -253,7 +253,7 @@
 - test: +50 host cases (state 28, replay/events/status/CLI 22), including
   corrupt-image-mid-manifest, classifier failure, crop failure, preview
   failure, determinism of reports and JSONL, and exit codes for every case.
-- evidence: `reports/consolidation/phase47c_*` — two identical test-double runs
+- evidence: `reports/consolidation/runtime_host_validation.md#phase47c-slot-events` — two identical test-double runs
   are byte-identical (`report sha256 fced5eef…40db0`, `jsonl 4381ac16…0f9af`);
   a real-SmallCNN run (weights SHA verified) shows the same five invocations
   but confirmations instead of changes; a corrupted frame yields PARTIAL/exit 1.
@@ -308,7 +308,7 @@
 - device: revision `95839a0` provisioned to an isolated Nano directory; fast
   consumer 301 frames / 0 overwrites, slow consumer (60 ms) 302 frames / 167
   consumed / 135 overwritten, buffer max depth 1, 0 read failures, clean
-  stop. Evidence: `reports/device_audit/phase47a_live_buffer*.md/json`.
+  stop. Evidence: `reports/device_audit/device_validation_history.md#phase47a-live-buffer`.
 - docs: annotator README test count corrected to 51; runtime contracts and
   architecture describe the new layer.
 

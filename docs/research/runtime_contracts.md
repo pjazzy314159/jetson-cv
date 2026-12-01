@@ -494,8 +494,8 @@ A PARTIAL report is still written so earlier successful observations, states and
 events are preserved.
 
 Evidence: `reports/consolidation/runtime_host_validation.md#phase47c-slot-events` and
-`phase47d_replay_provenance.md` (historical formats; `path`/`image` fields) plus
-`phase47e_invariants.md` (current format and invariants).
+`reports/consolidation/runtime_host_validation.md#phase47d-replay-provenance` (historical formats; `path`/`image` fields) plus
+`reports/consolidation/runtime_host_validation.md#phase47e-invariants` (current format and invariants).
 
 ## 4f. Live-frame consumer (Phase 4.8B, host-only)
 
@@ -633,7 +633,7 @@ during acquisition. A repeated close is safe.
 
 Host tests replace OpenCV capture creation and run the existing
 `LiveSession` composition with synthetic frames. The configured pipeline and
-later acceptance gates are in the [CSI device acceptance protocol](../operations/csi_device_acceptance.md).
+later acceptance gates are in the [Jetson prototype acceptance guide](../operations/jetson_prototype_acceptance.md).
 Device verification **NOT RUN — intentionally host-only**.
 
 ## 5. B2 per-slot controller (Phase 4.2)
