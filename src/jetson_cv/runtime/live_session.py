@@ -72,13 +72,17 @@ Failure semantics
 
 Event delivery and memory
 -------------------------
-Live sessions must be built with an explicit ``event_sink`` and
-``retain_events=False`` (the session enforces this when it builds the
-processor), so no unbounded event history accumulates. Delivery is
-synchronous and sequential with no retry: only sink calls that return
-count as delivered (``events_delivered``). A sink failure is terminal for
+Live sessions require a configured sink and disabled event retention.
+Delivery is synchronous and sequential with no retry. For a session-built
+processor, only sink calls that return count toward ``events_delivered``.
+For a supplied processor this count is unknown (``None``).
+A sink failure is terminal for
 the session. A slow synchronous sink back-pressures the consumer thread
 and increases mailbox overwrites; the sink is not performance-neutral.
+
+``shutdown_ok`` reports confirmed teardown independently of session status.
+A supplied worker can expose ``cleanup_error`` separately from ``snapshot()``
+so teardown can still be verified if the snapshot fails.
 
 Python 3.6 compatible; ``threading`` plus the runtime package only. No
 module-level camera, OpenCV, torch, TensorRT, GStreamer, or CUDA imports.
@@ -141,9 +145,9 @@ class LiveSession(object):
 
     All dependencies are explicit and injectable. When ``processor`` is
     omitted the session builds one with the supplied ``event_sink`` and
-    ``retain_events=False``; a caller-supplied processor is used as-is (live
-    callers should still configure a sink with ``retain_events=False``).
-    A supplied worker must share the session mailbox, and a supplied
+    ``retain_events=False``. A caller-supplied processor must expose
+    ``retains_events is False`` and ``has_event_sink is True``.
+    A supplied worker must share the session source and mailbox, and a supplied
     consumer must share the session mailbox and processor.
     """
 
@@ -154,8 +158,8 @@ class LiveSession(object):
                  consume_timeout=0.05, on_result=None, join_timeout=5.0):
         if source is None:
             raise ValueError("a frame source is required")
-        for attribute in ("read", "close"):
-            if not hasattr(source, attribute):
+        for attribute in ("open", "read", "close"):
+            if not callable(getattr(source, attribute, None)):
                 raise ValueError("frame source must provide %s()" % (attribute,))
         if processor is not None:
             build_parts = {
@@ -182,6 +186,10 @@ class LiveSession(object):
                 if not hasattr(processor, attribute):
                     raise ValueError(
                         "processor must provide %s" % (attribute,))
+            if getattr(processor, "retains_events", None) is not False:
+                raise ValueError("live processor must declare retains_events=False")
+            if getattr(processor, "has_event_sink", None) is not True:
+                raise ValueError("live processor must declare has_event_sink=True")
         else:
             if roi_config is None:
                 raise ValueError(
@@ -205,6 +213,8 @@ class LiveSession(object):
         else:
             if getattr(worker, "mailbox", None) is not mailbox:
                 raise ValueError("supplied worker must share the session mailbox")
+            if getattr(worker, "source", None) is not source:
+                raise ValueError("supplied worker must share the session source")
             for attribute in ("start", "request_stop", "stop", "snapshot"):
                 if not hasattr(worker, attribute):
                     raise ValueError(
@@ -258,6 +268,8 @@ class LiveSession(object):
         self._snapshot = None
         self._producer_error = None
         self._last_error = None
+        self._worker_joined = False
+        self._stop_error = False
         self._join_timed_out = False
         self._source_closed_by_session = False
         self._source_close_error = None
@@ -415,6 +427,7 @@ class LiveSession(object):
         try:
             self._worker.request_stop()
         except BaseException as exc:
+            self._stop_error = True
             self._secondary_errors.append("request_stop: %s: %s"
                                          % (type(exc).__name__, exc))
         try:
@@ -423,6 +436,7 @@ class LiveSession(object):
             self._secondary_errors.append("worker stop: %s: %s"
                                          % (type(exc).__name__, exc))
             joined = False
+        self._worker_joined = joined is True
         if not joined:
             self._join_timed_out = True
 
@@ -463,6 +477,21 @@ class LiveSession(object):
             return self._counting_sink.delivered
         return None
 
+    def _worker_cleanup_outcome(self, snapshot):
+        if "cleanup_error" in snapshot:
+            return True, snapshot["cleanup_error"]
+        if self._worker_joined:
+            unknown = object()
+            try:
+                error = getattr(self._worker, "cleanup_error", unknown)
+            except BaseException as exc:
+                self._secondary_errors.append("worker cleanup outcome: %s: %s"
+                                              % (type(exc).__name__, exc))
+            else:
+                if error is not unknown:
+                    return True, error
+        return False, None
+
     def _store_final(self, consumer_summary=None):
         try:
             base = (consumer_summary if consumer_summary is not None
@@ -476,6 +505,16 @@ class LiveSession(object):
                 "callback_errors": 0, "last_error": self._last_error,
             }
         snapshot = self._snapshot or {}
+        cleanup_known, worker_cleanup_error = self._worker_cleanup_outcome(snapshot)
+        if self._worker_started:
+            shutdown_ok = (
+                self._worker_joined and not self._stop_error
+                and not snapshot.get("running")
+                and cleanup_known and worker_cleanup_error is None
+            )
+        else:
+            shutdown_ok = (self._source_closed_by_session
+                           and self._source_close_error is None)
         secondary = list(self._secondary_errors)
         if self._source_close_error is not None:
             secondary.append("source close: %s" % (self._source_close_error,))
@@ -505,14 +544,10 @@ class LiveSession(object):
             "worker_frames_published": snapshot.get("frames_published"),
             "worker_read_failures": snapshot.get("read_failures"),
             "worker_last_error": snapshot.get("last_error"),
-            "worker_cleanup_error": snapshot.get("cleanup_error"),
+            "worker_cleanup_error": worker_cleanup_error,
             "join_timed_out": self._join_timed_out,
             "source_closed_by_session": self._source_closed_by_session,
             "source_close_error": self._source_close_error,
             "cleanup_errors": secondary,
-            "shutdown_ok": (
-                status in ("completed", "interrupted", "producer_failed")
-                and not self._join_timed_out
-                and self._source_close_error is None
-            ),
+            "shutdown_ok": shutdown_ok,
         }

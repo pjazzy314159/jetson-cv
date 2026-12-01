@@ -224,8 +224,12 @@ existing pieces — caller-supplied source, `AcquisitionWorker`,
 `FrameProcessor` — without reimplementing any of them and without new
 threads. All dependencies are explicit and injectable (a ready processor
 may be supplied, otherwise the session builds one with the caller's
-`event_sink` and `retain_events=False`). The session owns only the
-wiring and the coordinated lifecycle: construct → `start()` (source opens
+`event_sink` and `retain_events=False`). A prebuilt processor declares
+`retains_events=False` and `has_event_sink=True` through public properties.
+The session reports `events_delivered=None` for that caller-owned sink.
+A supplied worker must expose the identical source and mailbox used by the
+session. The source must provide `open()`, `read()`, and `close()`.
+The session owns the wiring and coordinated lifecycle: construct → `start()` (source opens
 exactly once, one producer thread) → consumer loop on the calling thread
 → `request_stop()` → bounded worker join → exactly one worker snapshot →
 final summary. The source is closed exactly once: by the worker when its
@@ -240,6 +244,9 @@ meaning); consumer/processor/sink/callback errors (terminal `failed`/
 stop (`interrupted`, taking precedence over producer failure); join timeout
 (`failed`/`shutdown` with `join_timed_out`, thread left to finish).
 Cleanup errors are recorded alongside — never over — the primary error.
+`shutdown_ok` tracks confirmed teardown independently of processing status.
+After a successful join, the worker's public cleanup outcome can confirm
+source close even if the telemetry snapshot fails.
 A slow synchronous sink back-pressures the consumer and increases mailbox
 overwrites. Host-tested only (fake sources, synthetic frames); no CSI
 execution, no real ROI polygons, no Jetson run.

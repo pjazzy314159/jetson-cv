@@ -571,10 +571,14 @@ caller-supplied source, `AcquisitionWorker`, `LatestFrameMailbox`
 any of them and without new threads. All dependencies are explicit and
 injectable: a ready processor may be supplied, otherwise the session builds
 one from the caller's validated ROI config, classifier, run identity, and
-`event_sink` with `retain_events=False` (required when the session builds;
-a supplied-processor caller configures its own sink). A supplied worker must
-share the session mailbox; a supplied consumer must share the session mailbox
-and processor. No ROI is ever invented; no camera, model, or GStreamer
+`event_sink` with `retain_events=False`. A prebuilt processor must expose
+`retains_events is False` and `has_event_sink is True` through public
+capabilities. The session verifies these at construction and uses the
+processor as configured. The source must provide callable `open()`,
+`read()`, and `close()`. A supplied worker must expose the exact session
+source and mailbox through its public properties. A supplied consumer must
+share the session mailbox and processor. The session requires validated ROI
+configuration when it builds the processor. No camera, model, or GStreamer
 pipeline is opened at import or construction.
 
 Lifecycle (each step tested): construct → `start()` opens the source exactly
@@ -601,12 +605,18 @@ and increases mailbox overwrites; the sink is not performance-neutral.
 
 The final summary is JSON-serialisable and bounded: session status/stage,
 frame/observation/classifier counters, `mailbox_overwritten/closed`,
-`events_emitted` (processor) and `events_delivered` (session sink count),
+`events_emitted` (processor) and `events_delivered` (successful calls through
+the session's sink wrapper, or `None` for a caller-owned processor sink),
 `callback_errors`, `producer_error`/`last_error`, worker outcome fields,
 `join_timed_out`, `source_closed_by_session`, `cleanup_errors`, and
-`shutdown_ok`. Host-tested only (fake sources, synthetic frames). What is
-still unverified: live CSI wiring, real ROI polygons, any on-device run,
-FPS/power/energy.
+`shutdown_ok`. This flag is independent of processing status. It requires a
+successful join and confirmed worker cleanup, or a successful session-owned
+close on startup failure before a worker starts. A running worker, join
+timeout, stop error, or close error prevents confirmation. If the snapshot
+fails, the worker's public `cleanup_error` can confirm the close outcome
+after a successful join. Tests use fake sources and synthetic frames. Live CSI
+wiring, real ROI polygons, on-device execution, FPS, power, and energy remain
+unverified.
 
 ## 5. B2 per-slot controller (Phase 4.2)
 

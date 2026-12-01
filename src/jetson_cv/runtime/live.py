@@ -88,6 +88,11 @@ class AcquisitionWorker(object):
     # ------------------------------------------------------------- lifecycle
 
     @property
+    def source(self):
+        """The frame source owned by this worker."""
+        return self._source
+
+    @property
     def mailbox(self):
         return self._mailbox
 
@@ -95,6 +100,12 @@ class AcquisitionWorker(object):
     def running(self):
         with self._state_lock:
             return self._running
+
+    @property
+    def cleanup_error(self):
+        """Source close error, if any, independently of telemetry snapshots."""
+        with self._state_lock:
+            return self._cleanup_error
 
     def start(self):
         """Open the source once and start the producer thread."""

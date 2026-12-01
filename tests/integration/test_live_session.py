@@ -166,6 +166,15 @@ class SnapshotFailWorker(object):
 
     def __init__(self, worker):
         self._worker = worker
+        self.snapshot_calls = 0
+
+    @property
+    def source(self):
+        return self._worker.source
+
+    @property
+    def cleanup_error(self):
+        return self._worker.cleanup_error
 
     @property
     def mailbox(self):
@@ -184,6 +193,7 @@ class SnapshotFailWorker(object):
         return self._worker.join(timeout)
 
     def snapshot(self):
+        self.snapshot_calls += 1
         raise RuntimeError("snapshot exploded")
 
 
@@ -427,6 +437,7 @@ def test_session_source_open_failure():
     assert source.closes == 1, "session closes the source it opened"
     assert report["source_closed_by_session"] is True
     assert report["source_close_error"] is None
+    assert report["shutdown_ok"] is True
     with pytest.raises(RuntimeError):
         session.run()
 
@@ -443,6 +454,7 @@ def test_session_open_failure_plus_close_failure():
     assert "close exploded" in (report["source_close_error"] or "")
     assert any("close exploded" in item
                for item in report["cleanup_errors"])
+    assert report["shutdown_ok"] is False
 
 
 def test_session_source_read_failure():
@@ -453,6 +465,7 @@ def test_session_source_read_failure():
     assert report["status"] == "producer_failed"
     assert (report["producer_error"] or "").startswith("read:")
     assert report["worker_read_failures"] == 1
+    assert report["shutdown_ok"] is True
     assert report["worker_frames_read"] == 1
     assert report["worker_frames_published"] == 1
     assert report["frames_consumed"] == 1
@@ -468,6 +481,7 @@ def test_session_producer_exception():
     assert report["status"] == "producer_failed"
     assert (report["producer_error"] or "").startswith("unexpected:")
     assert "unexpected producer failure" in (report["producer_error"] or "")
+    assert report["shutdown_ok"] is True
     assert report["frames_consumed"] == 0
     assert source.closes == 1
 
@@ -482,6 +496,8 @@ def test_session_processor_exception_is_terminal():
     assert report["status"] == "failed"
     assert report["stage"] == "consume"
     assert report["frames_failed"] >= 1
+    assert report["shutdown_ok"] is True
+    assert report["worker_running"] is False
     assert report["frames_consumed"] >= 1
     assert session.worker.running is False
     assert source.closes == 1
@@ -508,6 +524,9 @@ def test_session_event_sink_exception_is_terminal():
         "only successful sink calls count as emitted"
     assert len(calls) == 2
     assert session.processor.events() == []
+    assert report["shutdown_ok"] is True
+    assert report["worker_running"] is False
+    assert source.closes == 1
 
 
 def test_session_callback_exception_is_terminal():
@@ -526,9 +545,10 @@ def test_session_callback_exception_is_terminal():
     assert report["frames_processed"] == 1
 
 
-def test_session_snapshot_exception_is_terminal():
+@pytest.mark.parametrize("close_raises", [False, True])
+def test_session_snapshot_exception_is_terminal(close_raises):
     images = [_make_img(200, 10)]
-    source = ScriptedSource(images)
+    source = ScriptedSource(images, close_raises=close_raises)
     roi_cfg, clf, ident = _identity()
     delivered = []
     from jetson_cv.runtime.live import AcquisitionWorker
@@ -536,11 +556,12 @@ def test_session_snapshot_exception_is_terminal():
 
     mailbox = LatestFrameMailbox()
     worker = AcquisitionWorker(source, mailbox)
+    wrapped_worker = SnapshotFailWorker(worker)
     session = LiveSession(
         source, roi_config=roi_cfg, classifier=clf,
         classifier_kind=classifier_binding.CLASSIFIER_TEST_DOUBLE,
         run_id=ident["run_id"], run_fingerprint=ident["run_fingerprint"],
-        event_sink=delivered.append, worker=SnapshotFailWorker(worker),
+        event_sink=delivered.append, worker=wrapped_worker,
         mailbox=mailbox,
     )
     with pytest.raises(RuntimeError, match="snapshot exploded"):
@@ -550,6 +571,10 @@ def test_session_snapshot_exception_is_terminal():
     assert report["stage"] == "snapshot"
     assert "snapshot exploded" in (report["last_error"] or "")
     assert report["frames_consumed"] == 1
+    assert report["shutdown_ok"] is (not close_raises)
+    assert bool(report["worker_cleanup_error"]) is close_raises
+    assert session.summary() == report
+    assert wrapped_worker.snapshot_calls == 1
     worker.join(timeout=2.0)
 
 
@@ -560,6 +585,8 @@ def test_session_close_failure_worker_path():
     report = session.run()
     assert report["status"] == "producer_failed"
     assert (report["worker_last_error"] or "").startswith("end_of_stream:")
+    assert report["producer_error"] == report["worker_last_error"]
+    assert report["shutdown_ok"] is False
     assert "source_close" in (report["worker_cleanup_error"] or "")
     assert "close exploded" in (report["producer_error"] or "") or \
         "close exploded" in (report["worker_cleanup_error"] or "")
@@ -727,7 +754,8 @@ def test_session_validates_composition():
         LiveSession(ScriptedSource(images), join_timeout=-1)
     with pytest.raises(ValueError):
         LiveSession(ScriptedSource(images), join_timeout=True)
-    proc = _make_processor_for(roi_cfg, clf, ident)
+    proc = _make_processor_for(roi_cfg, clf, ident,
+                               retain_events=False, event_sink=lambda _e: None)
     with pytest.raises(ValueError, match="already built"):
         LiveSession(ScriptedSource(images), processor=proc,
                     event_sink=lambda _e: None)
@@ -769,3 +797,85 @@ def _make_processor_for(roi_cfg, clf, ident, **event_options):
         run_id=ident["run_id"], run_fingerprint=ident["run_fingerprint"],
         **event_options
     )
+
+
+def test_session_rejects_default_processor_retention_before_start():
+    source = ScriptedSource([])
+    processor = _make_processor_for(*_identity(), event_sink=lambda _e: None)
+    assert processor.retains_events is True
+    assert processor.has_event_sink is True
+    with pytest.raises(ValueError, match="retains_events=False"):
+        LiveSession(source, processor=processor)
+    assert (source.opens, source.closes) == (0, 0)
+
+
+@pytest.mark.parametrize("capabilities, expected", [
+    ({}, "retains_events=False"),
+    ({"retains_events": False}, "has_event_sink=True"),
+    ({"retains_events": False, "has_event_sink": False}, "has_event_sink=True"),
+])
+def test_session_rejects_unverified_processor(capabilities, expected):
+    class DuckProcessor(object):
+        events_emitted = 0
+
+        def process_frame(self, frame):
+            pytest.fail("construction must not process frames")
+
+        def observation_counters(self):
+            return {}
+
+    processor = DuckProcessor()
+    for name, value in capabilities.items():
+        setattr(processor, name, value)
+    source = ScriptedSource([])
+    with pytest.raises(ValueError, match=expected):
+        LiveSession(source, processor=processor)
+    assert (source.opens, source.closes) == (0, 0)
+
+
+def test_session_accepts_bounded_processor_and_matching_worker():
+    from jetson_cv.runtime.live import AcquisitionWorker
+
+    gate = threading.Event()
+    source = ScriptedSource([_make_img(200, 10), _make_img(10, 240)],
+                            gate=gate, gate_after=1)
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(source, mailbox)
+    delivered = []
+    processor = _make_processor_for(*_identity(), retain_events=False,
+                                    event_sink=delivered.append)
+    session = LiveSession(source, processor=processor, worker=worker,
+                          mailbox=mailbox, on_result=lambda _r: gate.set())
+    assert session.worker is worker
+    assert session.processor is processor
+    assert session.summary()["events_delivered"] is None
+    report = session.run()
+    assert report["frames_processed"] == 2
+    assert processor.events() == []
+    assert report["events_delivered"] is None
+    assert report["events_emitted"] == len(delivered) > 1
+    assert [event["event_index"] for event in delivered] == list(range(len(delivered)))
+    validate_event_sequence(delivered)
+    assert (source.opens, source.closes) == (1, 1)
+
+
+def test_session_rejects_worker_with_different_source_before_start():
+    from jetson_cv.runtime.live import AcquisitionWorker
+
+    source = ScriptedSource([])
+    other_source = ScriptedSource([])
+    mailbox = LatestFrameMailbox()
+    worker = AcquisitionWorker(other_source, mailbox)
+    processor = _make_processor_for(*_identity(), retain_events=False,
+                                    event_sink=lambda _e: None)
+    with pytest.raises(ValueError, match="share the session source"):
+        LiveSession(source, processor=processor, worker=worker, mailbox=mailbox)
+    assert (source.opens, source.closes, other_source.opens, other_source.closes) == (0, 0, 0, 0)
+
+
+def test_session_requires_callable_open():
+    source = ScriptedSource([])
+    source.open = None
+    with pytest.raises(ValueError, match=r"provide open\(\)"):
+        LiveSession(source)
+    assert (source.opens, source.closes) == (0, 0)

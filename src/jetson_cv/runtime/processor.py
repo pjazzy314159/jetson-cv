@@ -370,6 +370,16 @@ class FrameProcessor(object):
             observations_failed=obs_failed,
         )
 
+    @property
+    def retains_events(self):
+        """Whether emitted events are stored in the processor's history."""
+        return bool(self._retain_events)
+
+    @property
+    def has_event_sink(self):
+        """Whether the processor has a configured event delivery sink."""
+        return self._event_sink is not None
+
     def events(self):
         """Return a copy of the retained event list."""
         return list(self._events)
