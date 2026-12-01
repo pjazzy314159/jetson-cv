@@ -12,4 +12,5 @@ package `D:\credit_submission\parking_thesis_credit_20261016\laptop\experiments\
 
 Large per-decision files (`decisions_full_test.json`, preds `*.jsonl`,
 tegrastats logs) remain in the credit package; referenced, not duplicated.
-Raw datasets/weights/engines are never committed — see `docs/research/dataset_licenses.md`.
+Raw datasets/weights/engines are never committed — see the
+[dataset licensing and access notes](../../docs/research/data_and_evaluation.md#dataset-licenses).
