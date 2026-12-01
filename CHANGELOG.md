@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-12-01 — Phase 4.8C live session composition (host-only)
+
+- feat: `runtime/live_session.py` (`LiveSession`) composes the existing
+  source, worker, mailbox, consumer, and processor without reimplementing
+  them and without new threads. All dependencies are explicit and
+  injectable; a ready processor may be supplied, otherwise the session
+  builds one with the caller's validated ROI config, classifier, run
+  identity, and `event_sink` with `retain_events=False`.
+- feat: coordinated lifecycle (construct → single `start()` with exactly-once
+  source open → consumer loop on the calling thread → `request_stop()` →
+  bounded worker join → exactly-once source close with worker/session
+  ownership split → exactly one worker snapshot → final summary).
+  Statuses `initialized/running/completed/interrupted/producer_failed/failed`
+  with documented precedence (consumer failure > interruption > producer
+  failure); single-use `run()`; `summary()` never re-snapshots.
+- feat: explicit failure outcomes for open/read failures, producer
+  exceptions, end of stream (preserved worker meaning, never reinterpreted
+  as clean completion), processor/sink/callback/snapshot errors, stop
+  during acquisition, and join timeout (truthful `join_timed_out`,
+  terminal `failed`/`shutdown`). Cleanup errors recorded alongside — never
+  over — the primary error.
+- test: +22 host cases (`tests/integration/test_live_session.py`) covering
+  full lifecycle, replay parity with the shared core on identical frames,
+  overwrite-tail subsequence equivalence, stop/drain variants, every
+  failure outcome, composition validation, and import/py36 boundaries. Fake
+  sources and synthetic fixtures only.
+- evidence: host-only gate counts below (canonical JUnit + quality README
+  refreshed with this phase). Device verification NOT RUN — intentionally
+  host-only.
+
 ## 2026-11-30 — Phase 4.8B hardening: streaming events and session failures
 
 - feat: `FrameProcessor` accepts `event_sink(event)` with `retain_events`

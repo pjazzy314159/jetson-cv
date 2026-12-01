@@ -38,8 +38,10 @@ it is not duplicated here. Historical thesis plans are superseded (see
 ## Next meaningful steps
 
 1. Real ROI configuration for the deployment viewpoint + visual overlay review.
-2. Wire the live CSI acquisition path to the host-tested consumer; bounded
-   on-device live-baseline run (no FPS/power/deployment claims until measured).
+2. Wire the live CSI acquisition path to the host-tested session
+   (`LiveSession` composes worker/mailbox/consumer/processor with coordinated
+   lifecycle; host-only); bounded on-device live-baseline run (no
+   FPS/power/deployment claims until measured).
 3. Performance/resource telemetry from real runs (measured, not estimated).
 4. B3 controller prototype only after the B3 decision record + frozen protocol;
    then a controlled B3 vs B0/B1/B2/P1 comparison on held-out data.

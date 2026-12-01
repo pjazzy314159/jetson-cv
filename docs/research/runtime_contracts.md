@@ -563,6 +563,51 @@ and the loop continues.
 
 See the [host quality report](../../reports/quality/README.md).
 
+## 4g. Live session composition (Phase 4.8C, host-only)
+
+`runtime/live_session.py` (`LiveSession`) composes the existing pieces —
+caller-supplied source, `AcquisitionWorker`, `LatestFrameMailbox`
+(capacity 1), `LiveFrameConsumer`, `FrameProcessor` — without reimplementing
+any of them and without new threads. All dependencies are explicit and
+injectable: a ready processor may be supplied, otherwise the session builds
+one from the caller's validated ROI config, classifier, run identity, and
+`event_sink` with `retain_events=False` (required when the session builds;
+a supplied-processor caller configures its own sink). A supplied worker must
+share the session mailbox; a supplied consumer must share the session mailbox
+and processor. No ROI is ever invented; no camera, model, or GStreamer
+pipeline is opened at import or construction.
+
+Lifecycle (each step tested): construct → `start()` opens the source exactly
+once and starts exactly one producer thread → consumer loop runs on the
+calling thread (source order among delivered frames; overwrite accounting
+preserved) → `request_stop()` → mailbox closes per its contract (session
+never closes it) with one pending-frame drain → worker joins with a bounded
+timeout → source closes exactly once (by the worker when its thread ran; by
+the session only when `start()` failed before thread creation, never
+concurrently with a live worker) → exactly one worker snapshot is stored and
+the final summary is assembled from it. `run()` is single-use, like the
+worker; `summary()` never re-snapshots.
+
+Failure outcomes: source open failure (`failed`/`start`, session closes the
+source); source read / producer / end-of-stream failures (`producer_failed`,
+preserving the worker's `end_of_stream` meaning for finite sources — not
+reinterpreted as clean completion); consumer/processor/sink/callback errors
+(terminal `failed`/`consume`, original re-raised); snapshot errors
+(`failed`/`snapshot`); stop (`interrupted`, precedence over producer
+failure); join timeout (`failed`/`shutdown` with `join_timed_out`, thread
+left to finish). Cleanup errors are recorded alongside — never over — the
+primary error. A slow synchronous sink back-pressures the consumer thread
+and increases mailbox overwrites; the sink is not performance-neutral.
+
+The final summary is JSON-serialisable and bounded: session status/stage,
+frame/observation/classifier counters, `mailbox_overwritten/closed`,
+`events_emitted` (processor) and `events_delivered` (session sink count),
+`callback_errors`, `producer_error`/`last_error`, worker outcome fields,
+`join_timed_out`, `source_closed_by_session`, `cleanup_errors`, and
+`shutdown_ok`. Host-tested only (fake sources, synthetic frames). What is
+still unverified: live CSI wiring, real ROI polygons, any on-device run,
+FPS/power/energy.
+
 ## 5. B2 per-slot controller (Phase 4.2)
 
 Implemented in `src/jetson_cv/runtime/b2.py` as an offline-tested component.

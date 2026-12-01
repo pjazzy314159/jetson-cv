@@ -9,7 +9,10 @@ frames / 135 overwritten with a 60 ms consumer delay). Camera-independent
 ROI-to-bbox crop geometry is implemented (Phase 4.6B, `cropping.py`). A
 host-testable live-frame consumer loop exists (`LiveFrameConsumer` →
 `FrameProcessor`, Phase 4.8B, synthetic frames only, no camera, no Jetson
-run), but it is not wired to the continuous live CSI acquisition path. Real
+run), composed into a full host-testable session (`LiveSession`, Phase 4.8C:
+worker/mailbox/consumer/processor wiring with coordinated lifecycle, still
+host-only), but neither is wired to the continuous live CSI acquisition
+path. Real
 ROI annotation/configuration is not implemented, and the crop geometry is
 not integrated into continuous live CSI acquisition or B2 inference. The
 crop→cadence→B2→classifier chain **is** implemented and host-verified for
@@ -211,6 +214,35 @@ Callback, processing, sink, and worker snapshot exceptions propagate and
 leave the consumer in the terminal `failed` state. See the
 [runtime contract](runtime_contracts.md#4f-live-frame-consumer-phase-48b-host-only)
 and [quality report](../../reports/quality/README.md).
+Device verification remains NOT RUN — intentionally host-only.
+
+## Phase 4.8C live session composition (host-only, 2026-12-01)
+
+`LiveSession` (`src/jetson_cv/runtime/live_session.py`) composes the
+existing pieces — caller-supplied source, `AcquisitionWorker`,
+`LatestFrameMailbox` (capacity 1), `LiveFrameConsumer`, and
+`FrameProcessor` — without reimplementing any of them and without new
+threads. All dependencies are explicit and injectable (a ready processor
+may be supplied, otherwise the session builds one with the caller's
+`event_sink` and `retain_events=False`). The session owns only the
+wiring and the coordinated lifecycle: construct → `start()` (source opens
+exactly once, one producer thread) → consumer loop on the calling thread
+→ `request_stop()` → bounded worker join → exactly one worker snapshot →
+final summary. The source is closed exactly once: by the worker when its
+thread ran, by the session only when `start()` failed before thread
+creation (never concurrently with a live worker thread).
+
+Failure outcomes are explicit and non-overwriting: source open failure
+(`failed`/`start`, session closes the source); read/producer/`end_of_stream`
+failures (`producer_failed`, preserving the worker's `end_of_stream`
+meaning); consumer/processor/sink/callback errors (terminal `failed`/
+`consume`, original error re-raised); snapshot errors (`failed`/`snapshot`);
+stop (`interrupted`, taking precedence over producer failure); join timeout
+(`failed`/`shutdown` with `join_timed_out`, thread left to finish).
+Cleanup errors are recorded alongside — never over — the primary error.
+A slow synchronous sink back-pressures the consumer and increases mailbox
+overwrites. Host-tested only (fake sources, synthetic frames); no CSI
+execution, no real ROI polygons, no Jetson run.
 Device verification remains NOT RUN — intentionally host-only.
 
 ## Suggested order (live baseline before B3)

@@ -42,7 +42,9 @@ acquisition path to the host-tested consumer. The crop → cadence → B2 →
 classifier → per-slot state → structured events chain is implemented and
 host-verified on ordered still images (Phases 4.7B–4.8A, with shared core and
 classifier binding), plus a host-tested mailbox-to-processor consumer loop on
-synthetic frames (Phase 4.8B; no camera, no Jetson run), with portable report
+synthetic frames (Phase 4.8B; no camera, no Jetson run) composed into a
+host-tested live session with coordinated start/stop/shutdown lifecycle
+(Phase 4.8C; still host-only, fake sources only), with portable report
 references, deterministic run/event identity, and reproducibility bound to the
 actual classifier object (exact adapter type, verified weight SHA, matching
 device), but the chain is not yet wired to the CSI acquisition path. This does
@@ -102,10 +104,10 @@ primary source). See `docs/research/novelty_assessment.md`.
 - Missing evidence is labelled (NOT VERIFIED / BLOCKED / FUTURE_WORK), never zero.
 - New policies are evaluated on held-out data with frozen parameters and
   paired uncertainty; ablations separate trigger, audit, hysteresis effects.
-- Full supplemental host-only gate green: 957 passed, 1 deselected
+- Full supplemental host-only gate green: 979 passed, 1 deselected
   (`test_reference_architecture_structure_real_torch`, Windows Application
-  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.8B
-  hardening), consistency audit clean.
+  Control blocks `torch/lib/shm.dll`), 0 failed/errors/skipped (Phase 4.8C),
+  consistency audit clean.
 
 ## Current limitations
 
